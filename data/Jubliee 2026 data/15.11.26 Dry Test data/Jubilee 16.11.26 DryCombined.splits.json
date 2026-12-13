@@ -1,0 +1,73 @@
+{
+  "log": "Jubilee 16.11.mf4",
+  "note": "Written by IMUAnalyser. Times are seconds on the logger clock; start/finish are for reading only. Delete this file to start again from one run per logged stretch.",
+  "runsSetByHand": true,
+  "runs": [
+    {
+      "start_s": 57.281000000000006,
+      "end_s": 571.80065,
+      "name": "Run 1",
+      "group": "",
+      "start": "10:46:21",
+      "finish": "10:54:56"
+    },
+    {
+      "start_s": 1325.6528,
+      "end_s": 1464.7442500000002,
+      "name": "Run 2",
+      "group": "",
+      "start": "11:07:30",
+      "finish": "11:09:49"
+    },
+    {
+      "start_s": 1807.86975,
+      "end_s": 1873.8600000000001,
+      "name": "Run 3",
+      "group": "",
+      "start": "11:15:32",
+      "finish": "11:16:38"
+    },
+    {
+      "start_s": 2204.0682500000003,
+      "end_s": 2234.35295,
+      "name": "Run 4",
+      "group": "",
+      "start": "11:22:08",
+      "finish": "11:22:39"
+    },
+    {
+      "start_s": 2456.4979000000003,
+      "end_s": 2485.49245,
+      "name": "Run 5",
+      "group": "",
+      "start": "11:26:21",
+      "finish": "11:26:50"
+    },
+    {
+      "start_s": 2954.4074,
+      "end_s": 3003.8852500000003,
+      "name": "Run 6",
+      "group": "",
+      "start": "11:34:39",
+      "finish": "11:35:28"
+    },
+    {
+      "start_s": 4860.2172,
+      "end_s": 6638.2948000000006,
+      "name": "Run 7",
+      "group": "",
+      "start": "12:06:24",
+      "finish": "12:36:02"
+    },
+    {
+      "start_s": 7213.3385000000007,
+      "end_s": 8676.2769500000013,
+      "name": "Run 8",
+      "group": "",
+      "start": "12:45:38",
+      "finish": "13:10:00"
+    }
+  ],
+  "lapLine": [],
+  "handLapTimes": []
+}

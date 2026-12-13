@@ -1,0 +1,159 @@
+VERSION ""
+
+
+NS_ : 
+		NS_DESC_
+		CM_
+		BA_DEF_
+		BA_
+		VAL_
+		CAT_DEF_
+		CAT_
+		FILTER
+		BA_DEF_DEF_
+		EV_DATA_
+		ENVVAR_DATA_
+		SGTYPE_
+		SGTYPE_VAL_
+		BA_DEF_SGTYPE_
+		BA_SGTYPE_
+		SIG_TYPE_REF_
+		VAL_TABLE_
+		SIG_GROUP_
+		SIG_VALTYPE_
+		SIGTYPE_VALTYPE_
+		BO_TX_BU_
+		BA_DEF_REL_
+		BA_REL_
+		BA_DEF_DEF_REL_
+		BU_SG_REL_
+		BU_EV_REL_
+		BU_BO_REL_
+		SG_MUL_VAL_
+
+BS_:
+
+BU_:
+
+
+BO_ 212 AccelTX: 8 Vector__XXX
+	SG_ MotionFilter : 0|8@1+ (1,0) [0|5] "enum" Vector__XXX
+	SG_ AccelRange : 8|8@1+ (1,0) [0|3] "enum" Vector__XXX
+	SG_ AccelX : 16|16@1- (0.001,0) [0|8] "g" Vector__XXX
+	SG_ AccelY : 32|16@1- (0.001,0) [0|8] "g" Vector__XXX
+	SG_ AccelZ : 48|16@1- (0.001,0) [0|8] "g" Vector__XXX
+
+
+BO_ 213 GyroTX: 8 Vector__XXX
+	SG_ MagnetometerStatus : 0|8@1+ (1,0) [0|3] "0 U/A 1 U/A 2 1 = Data Error 3 1 = Magnetic Sensor Overload" Vector__XXX
+	SG_ GyroRange : 8|8@1+ (1,0) [0|3] "0 ±250°/s 1 ±500°/s 2 ±1000°/s 3 ±2000°/s " Vector__XXX
+	SG_ GyroX : 16|16@1- (0.1,0) [0|250] "deg/s" Vector__XXX
+	SG_ GyroY : 32|16@1- (0.1,0) [0|250] "deg/s" Vector__XXX
+	SG_ GyroZ : 48|16@1- (0.1,0) [0|250] "deg/s" Vector__XXX
+
+BO_ 208 CANSysParamTX: 8 Vector__XXX
+	SG_ CosworthValWrd : 0|16@1+ (1,0) [0|0] "" Vector__XXX
+	SG_ SwVerMaj : 16|8@1+ (1,0) [0|0] "" Vector__XXX
+	SG_ SwVerMin : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+	SG_ BoxTemp : 32|8@1+ (1,0) [0|0] "degC" Vector__XXX
+	SG_ AntennaVoltage : 40|8@1+ (0.1,0) [0|0] "V" Vector__XXX
+	SG_ BatteryVoltage : 48|16@1+ (0.1,0) [0|0] "V" Vector__XXX
+
+BO_ 209 NavTX0: 8 Vector__XXX
+	SG_ Latitude : 0|32@1- (1e-7,0) [-90|90] "deg" Vector__XXX
+	SG_ Longitude : 32|32@1- (1e-7,0) [-180|180] "deg" Vector__XXX
+
+BO_ 210 NavTX1: 8 Vector__XXX
+	SG_ Heading : 0|32@1- (0.00001,0) [0|360] "deg" Vector__XXX
+	SG_ GroundSpeed : 32|32@1- (0.00223694,0) [0|150] "mi/h" Vector__XXX
+
+BO_ 211 NavTX2: 8 Vector__XXX
+	SG_ MuxCounter M : 0|8@1+ (1,0) [0|5] "Multiplex Counter" Vector__XXX
+	SG_ ToDValidity m0M : 8|8@1+ (1,0) [0|2] "enum" Vector__XXX
+	SG_ FixType m0M : 16|8@1+ (1,0) [0|5] "enum" Vector__XXX
+	SG_ Flags1 m0M : 24|8@1+ (1,0) [0|4] "enum" Vector__XXX
+	SG_ Height m0M : 32|32@1- (1,0) [0|0] "mm" Vector__XXX
+	SG_ UTCHrs m1M : 8|8@1+ (1,0) [0|23] "hour" Vector__XXX
+	SG_ UTCMins m1M : 16|8@1+ (1,0) [0|59] "minute" Vector__XXX
+	SG_ UTCSecs m1M : 24|8@1+ (1,0) [0|60] "second" Vector__XXX
+	SG_ UTCFracSecs m1M : 32|32@1- (1,0) [0|0] "ns" Vector__XXX
+	SG_ UTCDay m2M : 8|8@1+ (1,0) [1|31] "date" Vector__XXX
+	SG_ UTCMonth m2M : 16|8@1+ (1,0) [1|12] "month" Vector__XXX
+	SG_ hAcc m2M : 32|32@1- (1,0) [0|0] "" Vector__XXX
+	SG_ Sats m3M : 8|8@1+ (1,0) [0|0] "Sats used for position" Vector__XXX
+	SG_ UTCYear m3M : 16|16@1+ (1,0) [0|0] "1999 – 2099 supported" Vector__XXX
+	SG_ headAcc m3M : 32|32@1+ (0.00001,0) [0|0] "deg 1e-5 estimate head acc " Vector__XXX
+	SG_ PDOP m4M : 16|16@1+ (0.01,0) [0|0] "" Vector__XXX
+	SG_ sAcc m4M : 32|32@1- (1,0) [0|0] "mm/s" Vector__XXX
+	SG_ Flags2 m5M : 8|8@1+ (1,0) [0|0] "enum" Vector__XXX
+	SG_ I2CPVTMessageCount m5M : 16|16@1+ (1,0) [0|0] "" Vector__XXX
+	SG_ CANMsgCount m5M : 32|16@1+ (1,0) [0|0] "" Vector__XXX
+	SG_ CANBufAllocFails m5M : 48|16@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 214 MagTX: 8 Vector__XXX
+	SG_ CompassHeading : 0|16@1+ (0.01,0) [0|0] "deg" Vector__XXX
+	SG_ MagX : 16|16@1- (0.3,0) [0|0] "uT" Vector__XXX
+	SG_ MagY : 32|16@1- (0.3,0) [0|0] "uT" Vector__XXX
+	SG_ MagZ : 48|16@1- (0.3,0) [0|0] "uT" Vector__XXX
+
+
+CM_ BO_ 212 "Accelration";
+CM_ SG_ 212 MotionFilter "0 5Hz 1 10Hz 2 20Hz 3 40Hz 4 100Hz 5 200Hz ";
+CM_ BO_ 213 "Gyroscope";
+CM_ BO_ 208 "CAN System Parameters";
+CM_ BO_ 209 "Navigation Tx 0 ";
+CM_ BO_ 210 "Navigation Tx 1";
+CM_ BO_ 211 "Navigation Tx 2";
+CM_ SG_ 211 MuxCounter "Multiplex Counter ";
+CM_ SG_ 211 ToDValidity "0 1 = Valid UTC Date 1 1 = Valid UTC Time of Day 2 1 = UTC ToD fully resolved";
+CM_ SG_ 211 FixType "0 = No Fix 1 = Dead Reckoning Only 2 = 2D – Fix 3 = 3D – Fix 4 = GNSS + dead reckoning combined 5 = Time Only fix ";
+CM_ SG_ 211 Flags1 "0 1 = Valid Fix (within DOP & Accuracy Masks) 1 1 = Differential corrections applied 2-4 Power Save Mode State ` enum 0 = no PSM active 1 = ENABLED 2 = ACQUISITION 3 = TRACKING 4 = POWER OPTIMISED TRACKING 5 = INACTIVE ";
+CM_ SG_ 211 Height "Flags (above MSL)";
+CM_ SG_ 211 UTCHrs "0-23 hours";
+CM_ SG_ 211 UTCMins "0-59 minutes";
+CM_ SG_ 211 UTCSecs "0-60 seconds";
+CM_ SG_ 211 sAcc "mm/s estimate speed acc ";
+CM_ SG_ 211 Flags2 "0 0 = Using PVT data 1 = Using NMEA data 1 0 = PVT Lat/Lon 1 = NMEA Lat/Lon 2 1 = GPS Active 3 1 = SBAS Active 4 1 = BeiDou Active 5 1 = QZSS Active 6 1 = GLONASS Active 7 N/A ";
+CM_ SG_ 211 I2CPVTMessageCount "I-2C PVT Message Count";
+CM_ SG_ 211 CANMsgCount "CAN Message Count";
+CM_ SG_ 211 CANBufAllocFails "CAN Buffer Allocation Fails";
+CM_ BO_ 214 "Magnetometer Tx 0";
+BA_DEF_ SG_  "SPN" INT 0 524287;
+BA_DEF_ BO_  "VFrameFormat" ENUM  "StandardCAN","ExtendedCAN","reserved","J1939PG";
+BA_DEF_  "DatabaseVersion" STRING ;
+BA_DEF_  "BusType" STRING ;
+BA_DEF_  "ProtocolType" STRING ;
+BA_DEF_  "DatabaseCompiler" STRING ;
+BA_DEF_DEF_  "SPN" 0;
+BA_DEF_DEF_  "VFrameFormat" "J1939PG";
+BA_DEF_DEF_  "DatabaseVersion" "DEMO PLUS";
+BA_DEF_DEF_  "BusType" "";
+BA_DEF_DEF_  "ProtocolType" "";
+BA_DEF_DEF_  "DatabaseCompiler" "";
+BA_ "ProtocolType" "J1939";
+BA_ "BusType" "CAN";
+BA_ "DatabaseCompiler" "CSS ELECTRONICS (WWW.CSSELECTRONICS.COM)";
+BA_ "DatabaseVersion" "1.0.0";
+BA_ "VFrameFormat" BO_ 212 3;
+BA_ "SPN" SG_ 212 EngineSpeed 190;
+
+SG_MUL_VAL_ 211 ToDValidity MuxCounter 0-0;
+SG_MUL_VAL_ 211 FixType MuxCounter 0-0;
+SG_MUL_VAL_ 211 Flags1 MuxCounter 0-0;
+SG_MUL_VAL_ 211 Height MuxCounter 0-0;
+SG_MUL_VAL_ 211 UTCHrs MuxCounter 1-1;
+SG_MUL_VAL_ 211 UTCMins MuxCounter 1-1;
+SG_MUL_VAL_ 211 UTCSecs MuxCounter 1-1;
+SG_MUL_VAL_ 211 UTCFracSecs MuxCounter 1-1;
+SG_MUL_VAL_ 211 UTCDay MuxCounter 2-2;
+SG_MUL_VAL_ 211 UTCMonth MuxCounter 2-2;
+SG_MUL_VAL_ 211 hAcc MuxCounter 2-2;
+SG_MUL_VAL_ 211 Sats MuxCounter 3-3;
+SG_MUL_VAL_ 211 UTCYear MuxCounter 3-3;
+SG_MUL_VAL_ 211 headAcc MuxCounter 3-3;
+SG_MUL_VAL_ 211 PDOP MuxCounter 4-4;
+SG_MUL_VAL_ 211 sAcc MuxCounter 4-4;
+SG_MUL_VAL_ 211 Flags2 MuxCounter 5-5;
+SG_MUL_VAL_ 211 I2CPVTMessageCount MuxCounter 5-5;
+SG_MUL_VAL_ 211 CANMsgCount MuxCounter 5-5;
+SG_MUL_VAL_ 211 CANBufAllocFails MuxCounter 5-5;

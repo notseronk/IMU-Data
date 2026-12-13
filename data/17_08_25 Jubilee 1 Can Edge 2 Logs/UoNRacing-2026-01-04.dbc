@@ -1,0 +1,268 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: ECU INVERTER_LEFT INVERTER_RIGHT AMS
+
+
+BO_ 1841 MYSTERY_PDO2: 8 Vector__XXX
+
+BO_ 1840 MYSTERY_PDO1: 8 Vector__XXX
+
+BO_ 129 ECU_NODEGUARD_RESET: 8 ECU
+
+BO_ 1859 AMS_NODEGUARD: 8 ECU
+
+BO_ 1856 ECU_NODEGUARD_INVERTER_LEFT: 8 INVERTER_LEFT
+
+BO_ 1857 ECU_NODEGUARD_INVERTER_RIGHT: 8 INVERTER_RIGHT
+
+BO_ 1465 ECU_TEL_PDO5: 8 ECU
+ SG_ brakeADC : 48|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ APP2ADC : 32|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ APP1ADC : 16|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ steeringADC : 0|16@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 441 ECU_TEL_PDO1: 8 ECU
+ SG_ APP : 0|16@1+ (0.01,0) [0|100] "%" Vector__XXX
+ SG_ Brake : 16|16@1+ (0.01,0) [0|100] "%" Vector__XXX
+ SG_ Steering : 32|16@1- (0.01,0) [-100|100] "%" Vector__XXX
+
+BO_ 697 ECU_TEL_PDO2: 8 ECU
+ SG_ leftTorqueDemand : 0|16@1- (0.01,0) [0|0] "" Vector__XXX
+ SG_ rightTorqueDemand : 16|16@1- (0.01,0) [0|0] "" Vector__XXX
+ SG_ accelerometerX : 32|16@1- (1,0) [0|0] "" Vector__XXX
+ SG_ accelerometerY : 48|16@1- (1,0) [0|0] "" Vector__XXX
+
+BO_ 953 ECU_TEL_PDO3: 8 ECU
+ SG_ accelerometerZ : 0|16@1- (1,0) [0|0] "" Vector__XXX
+ SG_ gyroYaw : 16|16@1- (1,0) [0|0] "" Vector__XXX
+ SG_ gyroPitch : 32|16@1- (1,0) [0|0] "" Vector__XXX
+ SG_ gyroRoll : 48|16@1- (1,0) [0|0] "" Vector__XXX
+
+BO_ 1209 ECU_TEL_PDO4: 8 ECU
+ SG_ ECUState : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ ECUfaultCategories : 8|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ ECUlastFaultCode : 24|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ HVIL_VCU_IN : 32|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ HVIL_TERM : 33|1@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 450 AMS_TEL_PDO1: 8 AMS
+ SG_ voltBrickAverage0 : 0|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ voltBrickRange0 : 8|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ tempBrickAverage0 : 16|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ tempBrickRange0 : 24|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ voltBrickAverage1 : 32|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ voltBrickRange1 : 40|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ tempBrickAverage1 : 48|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ tempBrickRange1 : 56|8@1+ (1,0) [0|0] "degC" Vector__XXX
+
+BO_ 706 AMS_TEL_PDO2: 8 AMS
+ SG_ voltBrickAverage2 : 0|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ voltBrickRange2 : 8|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ tempBrickAverage2 : 16|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ tempBrickRange2 : 24|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ voltBrickAverage3 : 32|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ voltBrickRange3 : 40|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ tempBrickAverage3 : 48|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ tempBrickRange3 : 56|8@1+ (1,0) [0|0] "degC" Vector__XXX
+
+BO_ 962 AMS_TEL_PDO3: 8 AMS
+ SG_ voltBrickAverage4 : 0|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ voltBrickRange4 : 8|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ tempBrickAverage4 : 16|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ tempBrickRange4 : 24|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ voltBrickAverage5 : 32|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ voltBrickRange5 : 40|8@1+ (0.01,0) [0|0] "V" Vector__XXX
+ SG_ tempBrickAverage5 : 48|8@1+ (1,0) [0|0] "degC" Vector__XXX
+ SG_ tempBrickRange5 : 56|8@1+ (1,0) [0|0] "degC" Vector__XXX
+
+BO_ 1218 AMS_TEL_PDO4: 8 AMS
+ SG_ AMSState : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ accumulatorCurrent : 8|16@1- (0.01,0) [-327.68|327.68] "A" Vector__XXX
+ SG_ AMSfaultCategory : 24|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ AMSlastFaultCode : 40|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ IMDFault : 48|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ BMSFault : 49|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ AIRPosOn : 50|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ TSALVdd : 51|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ isBalancing : 52|1@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ averageTemperature : 56|8@1+ (1,0) [0|0] "degC" Vector__XXX
+
+BO_ 1474 AMS_TEL_PDO5: 8 AMS
+ SG_ voltage : 0|32@1+ (0.1,0) [0|600] "V" Vector__XXX
+ SG_ soc : 32|16@1+ (1,0) [0|100] "%" Vector__XXX
+ SG_ voltageSpread : 48|8@1+ (1,0) [0|0] "mV" Vector__XXX
+ SG_ maxTemp : 56|8@1+ (1,0) [0|0] "degC" Vector__XXX
+
+BO_ 432 INVERTER_LEFT_TEL_PDO1: 8 INVERTER_LEFT
+ SG_ left_statusword : 0|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ left_activeFault : 16|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ left_speedRPM : 32|16@1- (1,0) [0|0] "RPM" Vector__XXX
+ SG_ left_torque : 48|16@1- (0.0625,0) [0|0] "" Vector__XXX
+
+BO_ 688 INVERTER_LEFT_TEL_PDO2: 8 INVERTER_LEFT
+ SG_ left_absPhaseCurrent : 0|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ left_DCLinkVoltage : 16|16@1- (0.0625,0) [0|0] "V" Vector__XXX
+ SG_ left_batteryCurrent : 32|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ left_cutbackFlags : 48|16@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 944 INVERTER_LEFT_TEL_PDO3: 8 INVERTER_LEFT
+ SG_ left_Ud : 0|16@1- (0.0625,0) [0|0] "V" Vector__XXX
+ SG_ left_Uq : 16|16@1- (0.0625,0) [0|0] "V" Vector__XXX
+ SG_ left_Id : 32|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ left_Iq : 48|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+
+BO_ 1200 INVERTER_LEFT_TEL_PDO4: 8 INVERTER_LEFT
+ SG_ left_targetId : 0|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ left_targetIq : 16|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ left_motorTemp : 32|16@1- (0.0625,20) [0|0] "degC" Vector__XXX
+ SG_ left_heatsinkTemp : 48|16@1- (0.0625,0) [0|0] "degC" Vector__XXX
+
+BO_ 433 INVERTER_RIGHT_TEL_PDO1: 8 INVERTER_RIGHT
+ SG_ right_statusword : 0|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ right_activeFault : 16|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ right_speedRPM : 32|16@1- (1,0) [0|0] "RPM" Vector__XXX
+ SG_ right_torque : 48|16@1- (0.0625,0) [0|0] "" Vector__XXX
+
+BO_ 689 INVERTER_RIGHT_TEL_PDO2: 8 INVERTER_RIGHT
+ SG_ right_absPhaseCurrent : 0|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ right_DCLinkVoltage : 16|16@1- (0.0625,0) [0|0] "V" Vector__XXX
+ SG_ right_batteryCurrent : 32|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ right_cutbackFlags : 48|16@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 945 INVERTER_RIGHT_TEL_PDO3: 8 INVERTER_RIGHT
+ SG_ right_Ud : 0|16@1- (0.0625,0) [0|0] "V" Vector__XXX
+ SG_ right_Uq : 16|16@1- (0.0625,0) [0|0] "V" Vector__XXX
+ SG_ right_Id : 32|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ right_Iq : 48|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+
+BO_ 1201 INVERTER_RIGHT_TEL_PDO4: 8 INVERTER_RIGHT
+ SG_ right_targetId : 0|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ right_targetIq : 16|16@1- (0.0625,0) [0|0] "A" Vector__XXX
+ SG_ right_motorTemp : 32|16@1- (0.0625,20) [0|0] "degC" Vector__XXX
+ SG_ right_heatsinkTemp : 48|16@1- (0.0625,0) [0|0] "degC" Vector__XXX
+
+BO_ 453 ECU_TEL_FAULT: 8 Vector__XXX
+ SG_ nodeId : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ faultSeverity : 8|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ faultCategory : 16|16@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ faultCode : 32|8@1+ (1,0) [0|0] "" Vector__XXX
+ SG_ faultOptionalData : 40|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BO_ 1456 INVERTER_LEFT_TEL_PDO5: 8 INVERTER_LEFT
+ SG_ KL15_Monitor : 0|16@1+ (0.00390625,0) [0|0] "" Vector__XXX
+ SG_ Encoder_Angle : 16|16@1+ (0.005493164,0) [0|0] "" Vector__XXX
+ SG_ Torque_Demand : 32|16@1+ (0.0625,0) [0|0] "" Vector__XXX
+ SG_ Maximum_Power_Limit_Torque : 48|16@1+ (0.0625,0) [0|0] "" Vector__XXX
+
+BO_ 1457 INVERTER_RIGHT_TEL_PDO5: 8 INVERTER_RIGHT
+ SG_ KL15_Monitor : 0|16@1+ (0.00390625,0) [0|0] "" Vector__XXX
+ SG_ Encoder_Angle : 16|16@1+ (0.005493164,0) [0|0] "" Vector__XXX
+ SG_ Torque_Demand : 32|16@1+ (0.0625,0) [0|0] "" Vector__XXX
+ SG_ Maximum_Power_Limit_Torque : 48|16@1+ (0.0625,0) [0|0] "" Vector__XXX
+
+BO_TX_BU_ 1859 : AMS,ECU;
+BO_TX_BU_ 1856 : ECU,INVERTER_LEFT;
+BO_TX_BU_ 1857 : ECU,INVERTER_RIGHT;
+
+
+CM_ BO_ 1841 "Packet present in telemetry data, but not found in TIVA code.";
+CM_ BO_ 1840 "Packet present in telemetry data, but not found in TIVA code.";
+CM_ BO_ 129 "Support for Node Guards was dropped before Stella (TIVA 2025)";
+CM_ BO_ 1859 "Support for Node Guards was dropped before Stella (TIVA 2025)";
+CM_ BO_ 1856 "Support for Node Guards was dropped before Stella (TIVA 2025)";
+CM_ BO_ 1857 "Support for Node Guards was dropped before Stella (TIVA 2025)";
+CM_ BO_ 1465 "ADC readings for: steering, APP1, APP2, brake";
+CM_ BO_ 441 "APP, Brake, Steering";
+CM_ BO_ 697 "leftTorqueDemand, rightTorqueDemand, accelerometerX, accelerometerY";
+CM_ BO_ 953 "accelerometerZ, gyroYaw, gyroPitch, gyroRoll";
+CM_ BO_ 1209 "ECUState, faultCategories, lastFaultCode";
+CM_ BO_ 450 "Bricks 0&1: tempRange, tempAverage, voltRange, voltAverage";
+CM_ BO_ 706 "Bricks 2&3: tempRange, tempAverage, voltRange, voltAverage";
+CM_ BO_ 962 "Bricks 4&5: tempRange, tempAverage, voltRange, voltAverage";
+CM_ BO_ 1218 "AMS: averageTemp, isBalancing, TSALVdd, AIRPosOn, BMSFault, IMDFault, AMS fault code/category, current, AMSState
+";
+CM_ BO_ 1474 "maxTemp, voltRange, State of Charge, Voltage";
+CM_ BO_ 432 "torque, RPM, fault, statusword
+";
+CM_ BO_ 688 "cutback, battery current, link voltage, phase current";
+CM_ SG_ 688 left_cutbackFlags "Torque Cutback Flags  0 none, 1 max power, 2 power limit map, 3 thermals, 4 user limits H-protocol, 5 3D LUT, 6 bridge disabled, 7 DC voltage map, 8 DC current limit, 9 speed limit";
+CM_ BO_ 944 "Iq, Id, Uq, Ud";
+CM_ BO_ 1200 "heatsinkTemp, motorTemp, targetIq, targetId";
+CM_ BO_ 433 "Same as left inverter.";
+CM_ BO_ 689 "Same as left inverter.";
+CM_ SG_ 689 right_cutbackFlags "Torque Cutback Flags  0 none, 1 max power, 2 power limit map, 3 thermals, 4 user limits H-protocol, 5 3D LUT, 6 bridge disabled, 7 DC voltage map, 8 DC current limit, 9 speed limit";
+CM_ BO_ 945 "Same as left inverter.";
+CM_ BO_ 1201 "Same as left inverter.";
+CM_ BO_ 453 "ECU Fault Status";
+CM_ BO_ 1456 "Limiting Power/Torque, Torque demand, encoder angle, KL15";
+CM_ BO_ 1457 "Same as left inverter.";
+BA_DEF_ BO_  "VFrameFormat" ENUM  "StandardCAN","ExtendedCAN","reserved","J1939PG";
+BA_DEF_  "BusType" STRING ;
+BA_DEF_DEF_  "VFrameFormat" "";
+BA_DEF_DEF_  "BusType" "CAN";
+BA_ "VFrameFormat" BO_ 1841 0;
+BA_ "VFrameFormat" BO_ 1840 0;
+BA_ "VFrameFormat" BO_ 129 0;
+BA_ "VFrameFormat" BO_ 1859 0;
+BA_ "VFrameFormat" BO_ 1856 0;
+BA_ "VFrameFormat" BO_ 1857 0;
+BA_ "VFrameFormat" BO_ 1465 0;
+BA_ "VFrameFormat" BO_ 441 0;
+BA_ "VFrameFormat" BO_ 697 0;
+BA_ "VFrameFormat" BO_ 953 0;
+BA_ "VFrameFormat" BO_ 1209 0;
+BA_ "VFrameFormat" BO_ 450 0;
+BA_ "VFrameFormat" BO_ 706 0;
+BA_ "VFrameFormat" BO_ 962 0;
+BA_ "VFrameFormat" BO_ 1218 0;
+BA_ "VFrameFormat" BO_ 1474 0;
+BA_ "VFrameFormat" BO_ 432 0;
+BA_ "VFrameFormat" BO_ 688 0;
+BA_ "VFrameFormat" BO_ 944 0;
+BA_ "VFrameFormat" BO_ 1200 0;
+BA_ "VFrameFormat" BO_ 433 0;
+BA_ "VFrameFormat" BO_ 689 0;
+BA_ "VFrameFormat" BO_ 945 0;
+BA_ "VFrameFormat" BO_ 1201 0;
+BA_ "VFrameFormat" BO_ 453 0;
+BA_ "VFrameFormat" BO_ 1456 0;
+BA_ "VFrameFormat" BO_ 1457 0;
+VAL_ 1209 ECUState 0 "Initializing" 1 "Standby" 2 "Limbo" 3 "ReadyToDrive" 4 "DriveMode" 5 "HardFault" 6 "SavereFault" ;
+VAL_ 1209 ECUlastFaultCode 0 "FAULT_NO_FAULT" 1 "FAULT_CAN_OFF_BUS" 2 "FAULT_INVERTER_LEFT_TIMEOUT" 3 "FAULT_INVERTER_RIGHT_TIMEOUT" 4 "FAULT_AMS_TIMEOUT" 5 "FAULT_INVERTER_LEFT_DATA_LOST" 6 "FAULT_INVERTER_RIGHT_DATA_LOST" 7 "FAULT_AMS_DATA_LOST" 8 "FAULT_INVERTER_LEFT_ERROR" 9 "FAULT_INVERTER_RIGHT_ERROR" 10 "FAULT_AMS_ERROR" 11 "FAULT_APP_SENSORS_DISAGREE" 12 "FAULT_APP_SENSOR_1_OUT_OF_RANGE" 13 "FAULT_APP_SENSOR_2_OUT_OF_RANGE" 14 "FAULT_BRAKE_SENSOR_OUT_OF_RANGE" 15 "FAULT_STEERING_SENSOR_OUT_OF_RANGE" 16 "FAULT_ADC_NOT_READY" 17 "FAULT_UART_FULL" 18 "FAULT_AMS_OVER_DISCHARGE_CURRENT" 19 "FAULT_AMS_OVER_RECHARGE_CURRENT" 20 "FAULT_AMS_CELL_UNDER_VOLT" 21 "FAULT_AMS_CELL_OVER_VOLT" 22 "FAULT_AMS_OVER_TEMP" 23 "FAULT_AMS_OVER_CHARGED" 24 "FAULT_AMS_RELAY_FAULT" 25 "FAULT_AMS_LTC_NOT_RESPONDING" 26 "FAULT_INVALID_STATE_TRANSITION" 27 "FAULT_INVERTER_POWER_ERROR" 28 "FAULT_INVERTER_SYSTEM1_ERROR" 29 "FAULT_INVERTER_SYSTEM2_ERROR" 30 "FAULT_INVERTER_SYSTEM_WARNING_ERROR" 31 "FAULT_INVERTER_STATUS_ERROR" 32 "FAULT_INVERTER_LEFT_STATE_ERROR" 33 "FAULT_INVERTER_RIGHT_STATE_ERROR" ;
+VAL_ 1218 AMSState 0 "Initializing" 1 "Standby" 2 "Transient" 3 "Operational" 4 "HardFault" 5 "SevereFault" ;
+VAL_ 1218 AMSlastFaultCode 0 "FAULT_NO_FAULT" 1 "FAULT_CAN_OFF_BUS" 2 "FAULT_INVERTER_LEFT_TIMEOUT" 3 "FAULT_INVERTER_RIGHT_TIMEOUT" 4 "FAULT_AMS_TIMEOUT" 5 "FAULT_INVERTER_LEFT_DATA_LOST" 6 "FAULT_INVERTER_RIGHT_DATA_LOST" 7 "FAULT_AMS_DATA_LOST" 8 "FAULT_INVERTER_LEFT_ERROR" 9 "FAULT_INVERTER_RIGHT_ERROR" 10 "FAULT_AMS_ERROR" 11 "FAULT_APP_SENSORS_DISAGREE" 12 "FAULT_APP_SENSOR_1_OUT_OF_RANGE" 13 "FAULT_APP_SENSOR_2_OUT_OF_RANGE" 14 "FAULT_BRAKE_SENSOR_OUT_OF_RANGE" 15 "FAULT_STEERING_SENSOR_OUT_OF_RANGE" 16 "FAULT_ADC_NOT_READY" 17 "FAULT_UART_FULL" 18 "FAULT_AMS_OVER_DISCHARGE_CURRENT 19 " ;
+VAL_ 453 faultSeverity 0 "INFO" 1 "WARNING" 2 "SOFT_FAULT" 3 "HARD_FAULT" 4 "SEVERE_FAULT" 5 "AUTO" ;
+

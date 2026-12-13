@@ -1,0 +1,15 @@
+# Raw and decoded logs (hundreds of MB; GitHub rejects files over 100 MB)
+*.mf4
+*.MF4
+*.mat
+data/**/Converted/
+
+# Scratch and screenshots from Claude sessions
+_claude_dev/
+_claude_screens/
+
+# MATLAB / editor clutter
+*.asv
+*.autosave
+.vscode/
+~$*
