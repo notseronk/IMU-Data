@@ -13,3 +13,6 @@ _claude_screens/
 *.autosave
 .vscode/
 ~$*
+
+# Claude Code project notes
+CLAUDE.md
