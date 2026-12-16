@@ -43,6 +43,24 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
 
             testCase.verifyEqual(actual, logCase.expected, 'RelTol', 1e-6);
         end
+
+        function plotTabShowsOnlyTheRunChosen(testCase)
+            % One run after all runs, in the same plot tab: nothing of the
+            % other runs may be left
+            res = threeRuns();
+            fig = figure('Visible', 'off');
+            testCase.addTeardown(@() delete(fig));
+            cfg = plotTabCfg(struct('x', 'tRunS', 'y', {{'gnss'}}));
+
+            plotXY(fig, res, 0, cfg);
+            allRuns = findobj(fig, 'Type', 'line');
+            plotXY(fig, res, 2, cfg);
+            oneRun = findobj(fig, 'Type', 'line');
+
+            testCase.verifyNumElements(allRuns, 3);
+            testCase.verifyNumElements(oneRun, 1);
+            testCase.verifyEqual(max(oneRun.YData), 2 * 3.6, 'AbsTol', 1e-9);      % run 2 is at 2 m/s
+        end
     end
 end
 
@@ -62,6 +80,15 @@ testCase.addTeardown(@() delete(fig));
 app = fig(arrayfun(@(f) isappdata(f, 'getAnalysis'), fig));
 getAnalysis = getappdata(app, 'getAnalysis');
 A = getAnalysis();
+end
+
+function res = threeRuns()
+% Made-up results: three 20 s runs, at a steady 1, 2 and 3 m/s
+n = 2000;  z = NaN(3 * n, 1);  run = repelem((1:3)', n);
+res = struct('t', (0:3 * n - 1)' / 100, 'fs', 100, 'v', run, 'vG', run, 'vInv', z, 'yaw', z, 'latG', z, 'lonG', z, ...
+    'R', z, 'roll', z, 'pitch', z, 'runSel', run, 'lapOf', zeros(3 * n, 1), 'runStart', [1; n + 1; 2 * n + 1], ...
+    'runEnd', [n; 2 * n; 3 * n], 'runName', {{'A'; 'B'; 'C'}}, 'laps', zeros(0, 20), 'lapValid', false(0, 1), ...
+    'clockOK', false, 'clockOff', 0);
 end
 
 function k = keyNumbers(res)

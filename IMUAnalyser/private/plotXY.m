@@ -33,7 +33,7 @@ end
 units = unique(unit, 'stable');  nU = numel(units);
 stacked = nU > 1 && (strcmp(cfg.layout, 'stack') || nU > 2);
 nP = 1;  if stacked, nP = nU; end
-sig = {cfg.x, y, unit, name, cfg.layout, cfg.style};
+sig = {nR, cfg.x, y, unit, name, cfg.layout, cfg.style};     % nR: never reuse a plot of several runs for one
 old = getappdata(parent, 'plotXY');
 reuse = nR == 1 && ~isempty(old) && isequal(old.sig, sig) && all(isvalid(old.axs)) && all(isvalid(old.hs));
 if reuse
