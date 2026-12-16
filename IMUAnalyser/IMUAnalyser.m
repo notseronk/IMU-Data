@@ -312,14 +312,18 @@ selName = uieditfield(idleRow, 'text', 'Enable', 'off', 'ValueChangedFcn', @(src
 uilabel(idleRow, 'Text', '');
 selInfo = uilabel(idleRow, 'Text', '', 'FontColor', [0.4 0.4 0.4]);
 %   crop / add run: start and end
-cropRow = uigridlayout(toolCell, [1 8]);  cropRow.Padding = [0 0 0 0];  cropRow.ColumnSpacing = 6;
+cropRow = uigridlayout(toolCell, [1 10]);  cropRow.Padding = [0 0 0 0];  cropRow.ColumnSpacing = 6;
 cropRow.Layout.Row = 1;  cropRow.Layout.Column = 1;
-cropRow.ColumnWidth = {170, 80, 90, 80, 90, 70, 70, '1x'};
+cropRow.ColumnWidth = {110, 34, 75, 28, 75, 110, 85, 60, 60, '1x'};
 cropTitle = uilabel(cropRow, 'Text', '', 'FontWeight', 'bold');
-uilabel(cropRow, 'Text', 'Range (start)', 'HorizontalAlignment', 'right');
+uilabel(cropRow, 'Text', 'Start', 'HorizontalAlignment', 'right');
 cropStart = uieditfield(cropRow, 'text', 'ValueChangedFcn', @(src, ~) onToolField(1, src.Value));
-uilabel(cropRow, 'Text', 'Range (end)', 'HorizontalAlignment', 'right');
+uilabel(cropRow, 'Text', 'End', 'HorizontalAlignment', 'right');
 cropEnd = uieditfield(cropRow, 'text', 'ValueChangedFcn', @(src, ~) onToolField(2, src.Value));
+uibutton(cropRow, 'Text', 'Trim to driving', 'ButtonPushedFcn', @(~, ~) onAutoEnds('driving'), 'Tooltip', ...
+    'Move the ends in to where the car first moves off and finally stops');
+lapEndsBtn = uibutton(cropRow, 'Text', 'Whole laps', 'ButtonPushedFcn', @(~, ~) onAutoEnds('laps'), 'Tooltip', ...
+    'Move the ends in to the start of the first valid lap and the end of the last');
 uibutton(cropRow, 'Text', 'Apply', 'FontWeight', 'bold', 'ButtonPushedFcn', @(~, ~) applyTool());
 uibutton(cropRow, 'Text', 'Cancel', 'ButtonPushedFcn', @(~, ~) endTool(''));
 cropInfo = uilabel(cropRow, 'Text', '', 'FontColor', [0.4 0.4 0.4]);
@@ -341,7 +345,7 @@ cropRow.Visible = 'off';  splitRow.Visible = 'off';
 edPlots = uigridlayout(g, [1 3]);  edPlots.Padding = [0 0 0 0];  edPlots.ColumnSpacing = 2;
 setMapShare(getpref('IMUAnalyser', 'mapShare', 0.5));     % the map's part of the width, as last dragged
 % timeline with a scroll bar under it (moves along the log when zoomed in)
-tlCell = uigridlayout(edPlots, [2 2]);  tlCell.RowHeight = {'1x', 24};  tlCell.ColumnWidth = {'1x', 24};  tlCell.ColumnSpacing = 2;  tlCell.Padding = [0 0 0 0];  tlCell.RowSpacing = 2;
+tlCell = uigridlayout(edPlots, [3 2]);  tlCell.RowHeight = {'1x', 24, 0};  tlCell.ColumnWidth = {'1x', 24};  tlCell.ColumnSpacing = 2;  tlCell.Padding = [0 0 0 0];  tlCell.RowSpacing = 2;
 axTl = uiaxes(tlCell);
 % vertical zoom sliders: up = closer. Both are on a log scale, so each bit of
 % travel zooms by the same factor (see tlZoomed, mapZoomed)
@@ -352,6 +356,10 @@ tlScroll = uislider(tlCell, 'Limits', [0 1], 'Value', 0, 'MajorTicks', [], 'Mino
     'ValueChangingFcn', @(~, evt) onTlScroll(evt.Value), 'ValueChangedFcn', @(src, ~) onTlScroll(src.Value), ...
     'Tooltip', 'Drag to move along the log when the timeline is zoomed in (scroll on the plot to zoom)');
 tlScroll.Layout.Row = 2;  tlScroll.Layout.Column = 1;
+% close-ups of the two ends, shown while Crop or Add run is open
+endCell = uigridlayout(tlCell, [1 2]);  endCell.Padding = [0 0 0 0];  endCell.Visible = 'off';
+endCell.Layout.Row = 3;  endCell.Layout.Column = [1 2];
+axEnd = [uiaxes(endCell), uiaxes(endCell)];
 edSplit = uipanel(edPlots, 'BackgroundColor', [0.55 0.55 0.55], 'BorderType', 'none');   % drag bar
 mapCell = uigridlayout(edPlots, [2 2]);  mapCell.RowHeight = {22, '1x'};  mapCell.ColumnWidth = {'1x', 24};  mapCell.ColumnSpacing = 2;  mapCell.Padding = [0 0 0 0];  mapCell.RowSpacing = 2;
 othersChk = uicheckbox(mapCell, 'Text', 'Other runs', 'Value', true, 'ValueChangedFcn', @(~, ~) showOthers(), ...
@@ -468,7 +476,7 @@ drag = struct('active', 0, 'x0', 0, 'w0', 0, 'total', 1);
 % drawing a lap line, 1/2 = waiting for its first/second point on the map.
 ed = struct('h', [], 'mapH', [], 'mapVer', -1, 'xl', [], 'tool', '', 'run', 0, 'rng', [0 0], 'lim', [0 0], ...
     'pts', zeros(1, 0), 'drag', 0, 'ov', gobjects(0), 'lineStep', 0, 'linePt', [], 'tmp', [], ...
-    'mapRaw', [], 'mapFit', [], 'mapStale', false, 'picks', 0, 'mapBox', zeros(1, 2), 'mapFits', 0, 'sliding', false, 'mapView', [], 'pan', []);   % mapRaw: limits of what the map should show; mapFit: the same widened to fill the space; sliding: a zoom slider is being dragged   % mapView: [xmin xmax ymin ymax] the map was panned/zoomed to ([] = fit)
+    'end', 1, 'near', 0, 'hEnd', {{[], []}}, 'mapRaw', [], 'mapFit', [], 'mapStale', false, 'picks', 0, 'mapBox', zeros(1, 2), 'mapFits', 0, 'sliding', false, 'mapView', [], 'pan', []);   % end: the end (1 start, 2 end) moved last; near: close-up being dragged in; hEnd: their lines; mapRaw: limits of what the map should show; mapFit: the same widened to fill the space; sliding: a zoom slider is being dragged   % mapView: [xmin xmax ymin ymax] the map was panned/zoomed to ([] = fit)
 fig.WindowButtonDownFcn   = @onMouseDown;
 fig.WindowButtonMotionFcn = @onMouseMove;
 fig.WindowButtonUpFcn     = @onMouseUp;
@@ -1550,7 +1558,7 @@ end
                 ed.lim = [lo hi];
                 pad = max(60, 0.25 * diff(R(r, :)));
                 zoomTimeline(tToX(res, R(r, :) + [-pad pad]));
-                cropTitle.Text = sprintf('Crop %s', res.runName{r});
+                cropTitle.Text = sprintf('Crop %s', res.runName{r});  cropTitle.Tooltip = cropTitle.Text;
             case 'split'
                 ed.rng = R(r, :);  ed.lim = R(r, :);
                 zoomTimeline(tToX(res, R(r, :) + [-1 1] * 0.05 * diff(R(r, :))));
@@ -1578,7 +1586,13 @@ end
                 cropTitle.Text = 'Add a run';
         end
         idleRow.Visible = 'off';
-        cropRow.Visible = any(strcmp(kind, {'crop', 'add'}));
+        twoEnds = any(strcmp(kind, {'crop', 'add'}));
+        cropRow.Visible = twoEnds;
+        lapEndsBtn.Enable = strcmp(kind, 'crop');
+        if twoEnds
+            ed.end = 1;  ed.near = 0;  ed.mapView = [];
+            tlCell.RowHeight = {'1x', 24, 170};  endCell.Visible = 'on';
+        end
         splitRow.Visible = strcmp(kind, 'split');
         edMsg.Text = '';
         refreshTool();
@@ -1586,7 +1600,8 @@ end
     end
 
     function endTool(msg)
-        ed.tool = '';  ed.drag = 0;
+        ed.tool = '';  ed.drag = 0;  ed.near = 0;
+        endCell.Visible = 'off';  tlCell.RowHeight = {'1x', 24, 0};
         delete(ed.ov(isgraphics(ed.ov)));  ed.ov = gobjects(0);
         idleRow.Visible = 'on';  cropRow.Visible = 'off';  splitRow.Visible = 'off';
         edMsg.Text = msg;
@@ -1599,8 +1614,40 @@ end
         % Redraw the tool's preview, fields, summary and map
         drawToolOverlay();
         updateToolInfo();
+        drawEnds();
         drawToolMap();
         setHint();
+    end
+
+    function drawEnds()
+        % The close-ups of the two ends (Crop and Add run)
+        if ~any(strcmp(ed.tool, {'crop', 'add'})), return; end
+        for q = 1:2, ed.hEnd{q} = plotRunEnd(axEnd(q), S.res, ed.rng, q, tlSpeed.Value); end
+    end
+
+    function setEnd(k)
+        % Remember which end was moved last: the map shows that one
+        if k ~= ed.end, ed.mapView = []; end             % fit the map to the other end
+        ed.end = k;
+    end
+
+    function onAutoEnds(how)
+        % Trim to driving / Whole laps: move both ends in, to check and Apply
+        if strcmp(how, 'laps')
+            [rng, kept, n] = wholeLapEnds(S.res, S.prep, S.P, S.seg.lapLine, ed.rng);
+            if n == 0, cropInfo.Text = 'No valid lap inside the range.';  return; end
+            msg = sprintf('Keeps all %d valid laps.', n);
+            if kept < n, msg = sprintf('Keeps %d of %d valid laps (cuts move).', kept, n); end
+        else
+            rng = drivingEnds(S.res, ed.rng);
+            cut = [rng(1) - ed.rng(1), ed.rng(2) - rng(2)];
+            msg = sprintf('%.1f s off the start, %.1f s off the end.', cut);
+            if ~any(cut > 0), msg = 'Nothing to trim: driving at both ends.'; end
+        end
+        ed.rng = rng;
+        zoomTimeline(tToX(S.res, rng + [-0.1 0.1] * diff(rng)));
+        refreshTool();
+        cropInfo.Text = msg;                             % until an end is moved
     end
 
     function onToolField(k, val)
@@ -1613,7 +1660,7 @@ end
             updateToolInfo();  return;
         end
         ed.rng(k) = t;
-        clampRange();
+        clampRange();  setEnd(k);
         refreshTool();
     end
 
@@ -1696,20 +1743,29 @@ end
         % GNSS map: the tool's preview if a tool is open, else the selection
         if isempty(S.res), return; end
         ed.mapStale = false;
-        sel = S.sel;  rng = zeros(0, 2);
+        sel = S.sel;  rng = zeros(0, 2);  ttl = '';
         if any(strcmp(ed.tool, {'crop', 'add'}))
-            sel = [];  rng = ed.rng;
+            % just the 20 s inside the end being moved: the whole run would
+            % be every lap on top of each other
+            sel = [];  w = min(20, diff(ed.rng));
+            if ed.end == 1
+                rng = ed.rng(1) + [0 w];  ttl = sprintf('First %.0f s of the run (green = start)', w);
+            else
+                rng = ed.rng(2) - [w 0];  ttl = sprintf('Last %.0f s of the run (white = end)', w);
+            end
         elseif strcmp(ed.tool, 'split')
             sel = [];  rng = toolPieces();
         end
         % same runs as when the map was drawn: only recolour the highlight
         % (much faster than redrawing every GNSS fix in the log)
-        if ed.mapVer == S.resVer && ~isempty(ed.mapH) && isvalid(ed.mapH.marker)
-            gnssHighlight(ed.mapH, axMap, S.res, sel, rng);
-        else
+        if ed.mapVer ~= S.resVer || isempty(ed.mapH) || ~isvalid(ed.mapH.marker)
             ed.mapH = plotGnssMap(axMap, S.res, sel, rng);
             ed.mapVer = S.resVer;
+            if ~isempty(ttl), gnssHighlight(ed.mapH, axMap, S.res, sel, rng, ttl); end
+        else
+            gnssHighlight(ed.mapH, axMap, S.res, sel, rng, ttl);
         end
+        restMarker();
         showOthers();
         % the app pans/zooms the map itself (see mapPan / onScroll), so the
         % built-in axes interactions are switched off; keep the user's view
@@ -1719,6 +1775,17 @@ end
         fitMap();
         mapZoomer.Enable = ~isempty(S.res.posOrigin);
         syncMapZoom();
+    end
+
+    function restMarker()
+        % The map's white marker when the mouse isn't on the timeline: where
+        % the run would end if that end is being moved, otherwise hidden
+        if isempty(ed.mapH) || ~isvalid(ed.mapH.marker), return; end
+        if any(strcmp(ed.tool, {'crop', 'add'})) && ed.end == 2
+            showOnMap(ed.rng(2));
+        else
+            set(ed.mapH.marker, 'XData', NaN, 'YData', NaN);
+        end
     end
 
     function mapResized()
@@ -1764,7 +1831,8 @@ end
         % is, so it always shows
         if isempty(ed.mapH) || isempty(ed.mapH.grey) || ~isvalid(ed.mapH.grey), return; end
         nothing = isempty(S.sel) && isempty(ed.tool);
-        ed.mapH.grey.Visible = othersChk.Value || nothing;
+        oneEnd = any(strcmp(ed.tool, {'crop', 'add'}));        % 20 s on its own would have no track round it
+        ed.mapH.grey.Visible = othersChk.Value || nothing || oneEnd;
     end
 
     function mapPan(stage)
@@ -1817,7 +1885,7 @@ end
     function setHint()
         switch ed.tool
             case 'crop'
-                t = 'Drag the orange ends (or click where an end should go), or type the times. Then Apply  ·  Esc cancels  ·  scroll to zoom';
+                t = 'Drag the orange ends, or click in a close-up to place one exactly  ·  the map shows the end you moved last  ·  then Apply (Esc cancels)';
             case 'add'
                 t = 'Drag the orange ends over the stretch to make into a run, or type the times. Then Apply  ·  Esc cancels  ·  scroll to zoom';
             case 'split'
@@ -2000,7 +2068,7 @@ end
         ed.h = plotRunTimeline(axTl, S.res, S.sel, tlSpeed.Value);
         zoomTimeline(ed.xl);
         ed.ov = gobjects(0);
-        drawToolOverlay();
+        drawToolOverlay();  drawEnds();
     end
 
     function setEditorButtons()
@@ -2054,6 +2122,12 @@ end
             if onMap, placeLinePoint(mx, my); end
             return;
         end
+        ed.near = nearEnd();
+        if ed.near > 0                                   % in a close-up: put that end here
+            ed.drag = ed.near;
+            editorMove();
+            return;
+        end
         if ~isempty(S.res.posOrigin) && pointerIn(axMap)
             % map: drag to move it, double-click to fit it to the data again
             if strcmp(fig.SelectionType, 'open'), mapResetView(); else, mapPan('start'); end
@@ -2103,9 +2177,36 @@ end
         applySelection(false);
     end
 
+    function k = nearEnd()
+        % Which close-up the mouse is over: 1 = start, 2 = end, 0 = neither
+        k = 0;
+        if strcmp(endCell.Visible, 'off') || isempty(ed.hEnd{1}), return; end
+        if pointerIn(axEnd(1)), k = 1; elseif pointerIn(axEnd(2)), k = 2; end
+    end
+
+    function moveNear(k)
+        % Drag an end inside its close-up (it can't pass the other end)
+        [~, x] = pointerIn(axEnd(k));
+        t = ed.hEnd{k}.t0 + min(max(x, axEnd(k).XLim(1)), axEnd(k).XLim(2));
+        lo = ed.lim(1);  hi = ed.lim(2);
+        if k == 1, hi = ed.rng(2) - 1; else, lo = ed.rng(1) + 1; end
+        ed.rng(k) = min(max(t, lo), hi);
+        x = ed.rng(k) - ed.hEnd{k}.t0;  w = axEnd(k).XLim;
+        ed.hEnd{k}.line.XData = [x x];
+        if k == 1, ed.hEnd{k}.keep.XData = [x w(2) w(2) x]; else, ed.hEnd{k}.keep.XData = [w(1) x x w(1)]; end
+        drawToolOverlay();  updateToolInfo();
+        showOnMap(ed.rng(k));
+    end
+
     function editorMove()
         if isempty(S.res) || isempty(ed.h) || ~isvalid(ed.h.cursor), fig.Pointer = 'arrow';  return; end
         if ~isempty(ed.pan), mapPan('move');  return; end
+        if ed.drag > 0 && ed.near > 0, moveNear(ed.near);  fig.Pointer = 'left';  return; end
+        k = nearEnd();
+        if ed.drag == 0 && k > 0                          % over a close-up: show that moment on the map
+            [~, x] = pointerIn(axEnd(k));
+            showOnMap(ed.hEnd{k}.t0 + x);  fig.Pointer = 'left';  return;
+        end
         [onTl, x] = pointerIn(axTl);
         xl = axTl.XLim;  x = min(max(x, xl(1)), xl(2));
         t = xToT(S.res, x);
@@ -2129,7 +2230,7 @@ end
             if ed.drag > 0 || nearHandle(t) > 0, fig.Pointer = 'left'; else, fig.Pointer = 'arrow'; end
         else
             ed.h.cursor.XData = [NaN NaN];
-            if ~isempty(ed.mapH) && isvalid(ed.mapH.marker), set(ed.mapH.marker, 'XData', NaN, 'YData', NaN); end
+            restMarker();
             onMap = pointerIn(axMap) && ~isempty(S.res.posOrigin);
             if ed.lineStep > 0 && onMap
                 fig.Pointer = 'crosshair';
@@ -2164,7 +2265,8 @@ end
     function editorUp()
         if ~isempty(ed.pan), mapPan('stop');  return; end
         if ed.drag == 0, return; end
-        ed.drag = 0;
+        if any(strcmp(ed.tool, {'crop', 'add'})), setEnd(ed.drag); end
+        ed.drag = 0;  ed.near = 0;
         if strcmp(ed.tool, 'split'), ed.pts = sort(ed.pts); end
         refreshTool();
     end
