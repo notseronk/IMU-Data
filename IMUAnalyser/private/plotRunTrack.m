@@ -36,20 +36,25 @@ if ~isempty(kb)                                      % neighbouring valid laps i
     end
 end
 [cv, cLbl, cLim, cMap] = trackColour(res, cKey, jj, r);
-xs = X(jj);  ys = Y(jj);  brk = find(diff(res.t(jj)) > 1);   % grey line underneath, broken at gaps
+xs = X(jj);  ys = Y(jj);  brk = find(diff(res.t(jj)) > 1);   % dark outline underneath, broken at gaps
 xs = [xs(:); NaN(numel(brk), 1)];  ys = [ys(:); NaN(numel(brk), 1)];
 [~, o] = sort([(1:numel(jj))'; brk + 0.5]);
-plot(ax, xs(o), ys(o), '-', 'Color', [0.6 0.6 0.6], 'LineWidth', 0.5);
-hs = scatter(ax, X(jj), Y(jj), 8 + 6 * ~isempty(kb), cv, 'filled');
+guide(plot(ax, xs(o), ys(o), 'k-', 'LineWidth', 6));
+hs = scatter(ax, X(jj), Y(jj), 16 + 8 * ~isempty(kb), cv, 'filled');
 addTips(hs, cLbl, cv, 'Lat g (g)', abs(res.latG(jj)), 'Speed (km/h)', res.v(jj) * 3.6, 'Radius (m)', res.R(jj), ...
     'Lap', res.lapOf(jj), 'Time', tStr(res, res.t(jj)));
+% direction arrows, and a green dot at the start
+sz = max(2, 0.025 * max(pctile(X(jj), 99) - pctile(X(jj), 1), pctile(Y(jj), 99) - pctile(Y(jj), 1)));
+[V, F] = directionArrows(X(jj), Y(jj), res.t(jj), 10, sz);
+guide(patch(ax, 'Vertices', V, 'Faces', F, 'FaceColor', 'w', 'EdgeColor', 'k'));
+guide(plot(ax, X(jj(1)), Y(jj(1)), 'o', 'MarkerSize', 9, 'MarkerFaceColor', pal('start'), 'MarkerEdgeColor', 'k'));
 % corner apexes, and one label per named corner
 C = res.corners(res.corners(:, CRN.run) == r, :);
 if ~isempty(kb), C = C(C(:, CRN.lap) == lapNo, :); end
 a = C(:, CRN.apexIdx);
 ok = isfinite(X(a));
 if any(ok)
-    ha = plot(ax, X(a(ok)), Y(a(ok)), '.', 'Color', [0.85 0.33 0.1], 'MarkerSize', 8);
+    ha = plot(ax, X(a(ok)), Y(a(ok)), '.', 'Color', pal('apex'), 'MarkerSize', 9);
     turn = C(ok, CRN.turn);  nm = repmat("unnamed", nnz(ok), 1);  nm(turn > 0) = compose("T%d", turn(turn > 0));
     addTips(ha, 'Corner', nm, 'Radius (m)', C(ok, CRN.radius), 'Apex speed (km/h)', C(ok, CRN.apexKmh), ...
         'Peak g (g)', C(ok, CRN.peakG), 'Lap', C(ok, CRN.lap), 'Time', tStr(res, res.t(a(ok))));
@@ -58,7 +63,7 @@ for n = unique(C(C(:, CRN.turn) > 0, CRN.turn))'
     k = C(:, CRN.turn) == n & ok;
     if ~any(k), continue; end
     cx = median(X(a(k)));  cy = median(Y(a(k)));
-    plot(ax, cx, cy, 'o', 'MarkerSize', 11, 'MarkerEdgeColor', [0.85 0.33 0.1], 'LineWidth', 2);
+    plot(ax, cx, cy, 'o', 'MarkerSize', 11, 'MarkerEdgeColor', pal('apex'), 'LineWidth', 2);
     text(ax, cx + 1.5, cy, sprintf('T%d\n%.1f m · %.0f km/h', n, median(C(k, CRN.radius)), median(C(k, CRN.apexKmh))), ...
         'FontSize', 9, 'FontWeight', 'bold');
 end
@@ -74,12 +79,12 @@ if ~isempty(kb)
     tag = '';  if lapNo == res.bestLap(r), tag = 'best lap, '; end
     if ~res.lapValid(kb), tag = [tag 'MIS-CUT, ']; end
     title(ax, {sprintf('%s - lap %d (%s%.1f s, line closes to %.1f m)', res.runName{r}, lapNo, tag, ...
-        res.laps(kb, LAP.time), res.lapClose(kb)), sprintf('From %s. Grey = 3 valid laps either side; ringed = named corner (radius · speed)', src)}, ...
+        res.laps(kb, LAP.time), res.lapClose(kb)), sprintf('From %s. Grey = 3 valid laps either side; green = start; ringed = named corner (radius · speed)', src)}, ...
         'FontWeight', 'normal');
     return;
 end
 dur = res.t(res.runEnd(r)) - res.t(res.runStart(r));
 title(ax, {sprintf('%s - whole run (%s, %d corner passes, %d named corners)', res.runName{r}, durStr(dur), size(C, 1), ...
-    numel(unique(C(C(:, CRN.turn) > 0, CRN.turn)))), sprintf('From %s. Orange dots = every apex; ringed = named corner (median radius · speed)', src)}, ...
+    numel(unique(C(C(:, CRN.turn) > 0, CRN.turn)))), sprintf('From %s. Green = start; cyan dots = every apex; ringed = named corner (median radius · speed)', src)}, ...
     'FontWeight', 'normal');
 end

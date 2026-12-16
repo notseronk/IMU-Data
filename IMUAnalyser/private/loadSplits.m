@@ -1,6 +1,7 @@
-function [seg, note] = loadSplits(logFile)
+function [seg, note, tabs] = loadSplits(logFile)
 % Read <log>.splits.json if there is one (written by saveSplitsTo in the app)
-seg = emptySeg();  note = '';
+% tabs = the tabs saved with it (see tabsFromJson)
+seg = emptySeg();  note = '';  tabs = [];
 f = splitsFile(logFile);
 if ~isfile(f), return; end
 try
@@ -21,6 +22,7 @@ try
         Hd = J.handLapTimes;  if iscell(Hd), Hd = [Hd{:}]; end
         seg.hand = [[Hd.lapStart_s]', [Hd.hand_s]'];
     end
+    tabs = tabsFromJson(J);
     what = {};
     if seg.manual, what{end + 1} = sprintf('%d runs set by hand', size(seg.runs, 1)); end
     if ~isempty(seg.lapLine), what{end + 1} = 'lap line'; end
@@ -28,7 +30,7 @@ try
     if isempty(what), what = {'run names'}; end
     note = sprintf('Loaded %s from %s', strjoin(what, ' and '), f);
 catch err
-    seg = emptySeg();
+    seg = emptySeg();  tabs = [];
     note = sprintf('Could not read %s (%s): starting from one run per logged stretch', f, err.message);
 end
 end

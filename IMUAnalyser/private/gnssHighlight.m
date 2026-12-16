@@ -3,30 +3,38 @@ function gnssHighlight(h, ax, res, sel, rng)
 % numbers) or tool preview (rng, rows of [start end] logger times),
 % without redrawing the rest. Also re-fits the zoom to what is highlighted.
 if isempty(h.hi) || ~isvalid(h.hi), return; end
-jj = zeros(1, 0);
+jj = zeros(1, 0);  first = zeros(1, 0);                 % samples to draw; first one of each piece
 if ~isempty(rng)
     for q = 1:size(rng, 1)
         k = find(res.t >= rng(q, 1) & res.t <= rng(q, 2));
-        jj = [jj, k(1:10:end)']; %#ok<AGROW>
+        [jj, first] = addPiece(res, jj, first, k(1:10:end)');
     end
     name = 'Preview';
 else
     for r = sel(:)'
-        jj = [jj, res.runStart(r):10:res.runEnd(r)]; %#ok<AGROW>
+        [jj, first] = addPiece(res, jj, first, res.runStart(r):10:res.runEnd(r));
     end
     if isscalar(sel), name = res.runName{sel}; else, name = sprintf('%d runs', numel(sel)); end
 end
-jj = jj(isfinite(res.posX(jj)));
 box = h.all;  ttl = 'GNSS position (grey = all driving)';
 if isempty(jj)
     set(h.hi, 'XData', NaN, 'YData', NaN, 'CData', NaN);
+    set([h.edge, h.start], 'XData', NaN, 'YData', NaN);  set(h.arrows, 'Vertices', NaN(3, 2), 'Faces', [1 2 3]);
+    h.grey.Color = [0.7 0.7 0.7];
     h.cb.Visible = 'off';
 else
     set(h.hi, 'XData', res.posX(jj), 'YData', res.posY(jj), 'CData', res.vG(jj) * 3.6);
     addTips(h.hi, 'Time', tStr(res, res.t(jj)), 'GNSS speed (km/h)', res.vG(jj) * 3.6, 'Lap', res.lapOf(jj));
     h.cb.Visible = 'on';
     box = [res.posX(jj), res.posY(jj)];
-    ttl = sprintf('%s (by speed)', name);
+    h.grey.Color = [0.4 0.4 0.4];                        % dimmed, so the selected runs stand out
+    xe = box(:, 1);  xe([false; diff(res.t(jj)) > 1]) = NaN;      % outline broken between runs and at gaps
+    set(h.edge, 'XData', xe, 'YData', box(:, 2));
+    set(h.start, 'XData', res.posX(first), 'YData', res.posY(first));
+    sz = max(2, 0.03 * max([pctile(box(:, 1), 99) - pctile(box(:, 1), 1), pctile(box(:, 2), 99) - pctile(box(:, 2), 1)]));
+    [V, F] = directionArrows(box(:, 1), box(:, 2), res.t(jj), 10, sz);
+    set(h.arrows, 'Vertices', V, 'Faces', F);
+    ttl = sprintf('%s (by speed; green = start)', name);
 end
 if ~isempty(h.lineTxt), ttl = {ttl, h.lineTxt}; end
 if ~isempty(box)
@@ -37,4 +45,11 @@ if ~isempty(box)
     xlim(ax, [lo(1) - pad, hi(1) + pad]);  ylim(ax, [lo(2) - pad, hi(2) + pad]);
 end
 title(ax, ttl, 'FontWeight', 'normal');
+end
+
+function [jj, first] = addPiece(res, jj, first, k)
+% Add one run's samples (those with a GNSS position), and note its start
+k = k(isfinite(res.posX(k)));
+if isempty(k), return; end
+jj = [jj, k];  first = [first, k(1)];
 end

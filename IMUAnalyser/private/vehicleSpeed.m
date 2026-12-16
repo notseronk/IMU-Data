@@ -4,8 +4,8 @@ function [v, speedTxt, vInv, notes] = vehicleSpeed(sig, t, vGnss, yawS, P)
 % Rear wheel speed from motor RPM, and the speed used for the analysis
 % (wheel speed by default, or GNSS ground speed). The wheel radius is
 % calibrated against GNSS on straights unless set. vInv is NaN everywhere if
-% the log has no inverter data; it is always returned so the Speed vs time
-% tab can show it even when the analysis uses GNSS.
+% the log has no inverter data; it is always returned so the
+% plots can show it even when the analysis uses GNSS.
 notes = {};
 haveInv = isfield(sig, 'invL') && isfield(sig, 'invR') && ~isempty(sig.invL) && ~isempty(sig.invR);
 v = vGnss;  speedTxt = 'GNSS ground speed';

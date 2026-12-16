@@ -1,3 +1,4 @@
+%% 
 function IMUAnalyser(mf4File)
 %IMUANALYSER  Cornering analysis app for CANedge MF4 logs with the CSG10 IMU.
 %
@@ -139,9 +140,9 @@ S = struct( ...
 
 %% ===================== 2. USER INTERFACE ================================
 % Layout: [ left panel | drag bar | tabs ]
-fig = uifigure('Name', 'IMU Analyser', 'Position', [60 60 1450 860]);
+fig = uifigure('Name', 'IMU Analyser', 'Position', fitToScreen([60 60 1450 860]));
 main = uigridlayout(fig, [1 3]);
-main.ColumnWidth = {420, 8, '1x'};
+main.ColumnWidth = {min(420, round(0.3 * fig.Position(3))), 8, '1x'};     % narrower left panel on a small screen
 main.ColumnSpacing = 2;
 
 % ---- left panel: file, session tree, buttons ---------------------------
@@ -162,7 +163,7 @@ fileEdit = uieditfield(fileRow, 'text', 'Editable', 'off');
 uibutton(fileRow, 'Text', 'Open...', 'ButtonPushedFcn', @(~, ~) onBrowse(), ...
     'Tooltip', 'Open an MF4 log or a saved .imusession');
 saveBtn = uibutton(fileRow, 'Text', 'Save', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onSave(), 'Tooltip', ...
-    ['Save the runs, splits, names and lap line (Ctrl+S): into the open session file, or for an MF4 ', ...
+    ['Save the runs, splits, names, lap line and open tabs (Ctrl+S): into the open session file, or for an MF4 ', ...
     'into <log>.splits.json next to it, which is loaded with the log next time']);
 saveAsBtn = uibutton(fileRow, 'Text', 'Save as...', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onSaveAs(), 'Tooltip', ...
     ['Save as a session file (.imusession: opens in seconds, as you left it) or as a cropped MF4 ', ...
@@ -184,7 +185,7 @@ statusLbl = uilabel(left, 'Text', 'Pick an MF4 file to start.', 'FontColor', [0.
 % ---- Settings window: channel mapping + analysis settings ---------------
 % Built once and hidden; closing it only hides it, so its tables keep
 % their values (getSettings and onAnalyse read them).
-setFig = uifigure('Name', 'IMU Analyser - Settings', 'Position', [120 120 560 760], 'Visible', 'off', ...
+setFig = uifigure('Name', 'IMU Analyser - Settings', 'Position', fitToScreen([120 120 560 760]), 'Visible', 'off', ...
     'CloseRequestFcn', @(src, ~) set(src, 'Visible', 'off'));
 sg = uigridlayout(setFig, [8 1]);
 sg.RowHeight = {22, 200, 22, 30, 30, '1x', 34, 20};
@@ -215,17 +216,32 @@ uibutton(setBtns, 'Text', 'Analyse', 'FontWeight', 'bold', 'ButtonPushedFcn', @(
 uilabel(sg, 'Text', 'Changes take effect when you press Analyse.', 'FontColor', [0.4 0.4 0.4]);
 
 % ---- right side: one tab per view ---------------------------------------
-tabs = uitabgroup(main);
-tabs.Layout.Column = 3;
+% Overview & runs and Log are always open; the others are opened from the
+% "+" tab (see VIEWS below) and closed by right-clicking them.
+% MATLAB's own tab headers can't hold a close button, so tabBar (buttons, see
+% drawTabBar) covers them: it shares the top row with the tab group.
+right = uigridlayout(main, [2 1]);  right.Layout.Column = 3;
+right.RowHeight = {30, '1x'};  right.RowSpacing = 0;  right.Padding = [0 0 0 0];
+tabs = uitabgroup(right);  tabs.Layout.Row = [1 2];
+tabBar = uigridlayout(right, [1 1], 'Scrollable', 'on');  tabBar.Layout.Row = 1;
+tabBar.Padding = [0 2 0 0];  tabBar.ColumnSpacing = 0;
+bar = struct('tabs', [], 'btn', gobjects(0), 'x', gobjects(0), 'on', []);
+% "+" comes first, so a tab it opens is simply added at the end. Don't
+% reorder tabs (tabs.Children = ..., or taking one out and putting it back
+% to move it): with a tab just created, MATLAB (R2026b) can hang.
+tabNew      = uitab(tabs, 'Title', '+');
 tabRuns     = uitab(tabs, 'Title', 'Overview & runs');
+tabLog      = uitab(tabs, 'Title', 'Log');
 tabTrack    = uitab(tabs, 'Title', 'Track map');
 tabGvsR     = uitab(tabs, 'Title', 'Lat g vs radius');
 tabApex     = uitab(tabs, 'Title', 'Apex speed');
 tabGG       = uitab(tabs, 'Title', 'g-g & roll');
-tabSpeed    = uitab(tabs, 'Title', 'Speed vs time');
 tabLaps     = uitab(tabs, 'Title', 'Lap times');
 tabCorners  = uitab(tabs, 'Title', 'Corners');
-tabLog      = uitab(tabs, 'Title', 'Log');
+% Plot tabs: made by the user, any number of them (see addPlotTab). One
+% element per tab: cfg = what it shows (see plotTabCfg), h = its controls,
+% tl / axs = what is drawn, view = key and full x range of the last drawing.
+plotTabs = struct('tab', {}, 'cfg', {}, 'h', {}, 'tl', {}, 'axs', {}, 'view', {});
 
 % Lat g vs radius, Apex speed: one plot each
 g = uigridlayout(tabGvsR, [1 1]);      axGR   = uiaxes(g);
@@ -242,7 +258,7 @@ uilabel(trackBar, 'Text', 'Colour by:', 'HorizontalAlignment', 'right');
 colDrop = uidropdown(trackBar, 'Items', {'Lateral g (absolute)'}, 'ItemsData', {'latAbs'}, ...
     'ValueChangedFcn', @(~, ~) drawTrack(), 'Tooltip', 'What the colour of the track line shows');
 uilabel(trackBar, 'Text', ['Drawn from GNSS position. One lap: grey = valid laps 3 either side. ', ...
-    'Orange dots = corner apexes, rings = named corners.'], 'FontColor', [0.4 0.4 0.4]);
+    'Green = start, cyan dots = corner apexes, rings = named corners.'], 'FontColor', [0.4 0.4 0.4]);
 axTrack = uiaxes(g);
 
 % Lap times: [ plot | drag bar | table with a column to type hand times ]
@@ -322,14 +338,30 @@ uilabel(splitRow, 'Text', '');
 splitInfo = uilabel(splitRow, 'Text', '', 'FontColor', [0.4 0.4 0.4]);
 cropRow.Visible = 'off';  splitRow.Visible = 'off';
 
-edPlots = uigridlayout(g, [1 2]);  edPlots.ColumnWidth = {'3x', '2x'};  edPlots.Padding = [0 0 0 0];
+edPlots = uigridlayout(g, [1 3]);  edPlots.Padding = [0 0 0 0];  edPlots.ColumnSpacing = 2;
+setMapShare(getpref('IMUAnalyser', 'mapShare', 0.5));     % the map's part of the width, as last dragged
 % timeline with a scroll bar under it (moves along the log when zoomed in)
-tlCell = uigridlayout(edPlots, [2 1]);  tlCell.RowHeight = {'1x', 24};  tlCell.Padding = [0 0 0 0];  tlCell.RowSpacing = 2;
+tlCell = uigridlayout(edPlots, [2 2]);  tlCell.RowHeight = {'1x', 24};  tlCell.ColumnWidth = {'1x', 24};  tlCell.ColumnSpacing = 2;  tlCell.Padding = [0 0 0 0];  tlCell.RowSpacing = 2;
 axTl = uiaxes(tlCell);
+% vertical zoom sliders: up = closer. Both are on a log scale, so each bit of
+% travel zooms by the same factor (see tlZoomed, mapZoomed)
+tlZoom = uislider(tlCell, 'Orientation', 'vertical', 'Limits', [0 1], 'Value', 0, 'MajorTicks', [], 'MinorTicks', [], ...
+    'ValueChangingFcn', @(~, evt) tlZoomed(evt.Value), 'ValueChangedFcn', @(src, ~) tlZoomed(src.Value), ...
+    'Tooltip', 'Zoom the timeline: up = closer, bottom = whole log');
 tlScroll = uislider(tlCell, 'Limits', [0 1], 'Value', 0, 'MajorTicks', [], 'MinorTicks', [], 'Enable', 'off', ...
     'ValueChangingFcn', @(~, evt) onTlScroll(evt.Value), 'ValueChangedFcn', @(src, ~) onTlScroll(src.Value), ...
     'Tooltip', 'Drag to move along the log when the timeline is zoomed in (scroll on the plot to zoom)');
-axMap = uiaxes(edPlots);
+tlScroll.Layout.Row = 2;  tlScroll.Layout.Column = 1;
+edSplit = uipanel(edPlots, 'BackgroundColor', [0.55 0.55 0.55], 'BorderType', 'none');   % drag bar
+mapCell = uigridlayout(edPlots, [2 2]);  mapCell.RowHeight = {22, '1x'};  mapCell.ColumnWidth = {'1x', 24};  mapCell.ColumnSpacing = 2;  mapCell.Padding = [0 0 0 0];  mapCell.RowSpacing = 2;
+othersChk = uicheckbox(mapCell, 'Text', 'Other runs', 'Value', true, 'ValueChangedFcn', @(~, ~) showOthers(), ...
+    'Tooltip', 'Show the rest of the driving in grey behind the selected runs');
+axMap = uiaxes(mapCell);  axMap.Layout.Row = 2;  axMap.Layout.Column = 1;
+addlistener(axMap, 'SizeChanged', @(~, ~) mapResized());      % keep the map filling its space
+mapZoomer = uislider(mapCell, 'Orientation', 'vertical', 'Limits', [-3 5], 'Value', 0, 'MajorTicks', [], 'MinorTicks', [], ...
+    'ValueChangingFcn', @(~, evt) mapZoomed(evt.Value), 'ValueChangedFcn', @(src, ~) mapZoomed(src.Value), ...
+    'Tooltip', 'Zoom the map: up = closer (double-click the map to fit it again)');
+mapZoomer.Layout.Row = 2;  mapZoomer.Layout.Column = 2;
 edHint = uilabel(g, 'FontColor', [0.45 0.45 0.45], 'Text', '');
 
 % Corners: two rows of filters, a note, then the table. "cf" = corner filter.
@@ -383,21 +415,45 @@ uilabel(ggBar, 'Text', ['Moving samples at 10 Hz. g-g: outline = 95th percentile
 ggPlots = uigridlayout(g, [1 2]);  ggPlots.Padding = [0 0 0 0];
 axGG = uiaxes(ggPlots);  axRoll = uiaxes(ggPlots);
 
-% Speed vs time: run + speed-source pickers above one plot
-g = uigridlayout(tabSpeed, [2 1]);  g.RowHeight = {30, '1x'};
-spBar = uigridlayout(g, [1 5]);  spBar.ColumnWidth = {40, 160, 50, 250, '1x'};  spBar.Padding = [0 0 0 0];
-uilabel(spBar, 'Text', 'Run:');
-spRun = uidropdown(spBar, 'Items', {'-'}, 'ItemsData', {0}, 'ValueChangedFcn', @(~, ~) drawSpeed());
-uilabel(spBar, 'Text', 'Speed:');
-spSrc = uidropdown(spBar, 'Items', {'GNSS ground speed', 'Inverter wheel speed', 'Both (overlaid)'}, ...
-    'ItemsData', {'gnss', 'inv', 'both'}, 'Value', 'gnss', 'ValueChangedFcn', @(~, ~) drawSpeed());
-uilabel(spBar, 'Text', ['Dashed lines = lap cuts (grey = mis-cut). Inverter speed uses the calibrated wheel radius, ', ...
-    'so it reads slightly high when the wheels slip.'], 'FontColor', [0.4 0.4 0.4]);
-axSpeed = uiaxes(g);
-
 % Log: plain text
 g = uigridlayout(tabLog, [1 1]);
 logArea = uitextarea(g, 'Editable', 'off', 'FontName', 'Consolas');
+
+% "+" tab: the picker. VIEWS = the ready-made tabs that can be opened and
+% closed: key (as saved), tab, name, description. A closed one is only taken
+% out of the tab group, so it keeps its settings. PLOTS = plot tabs to start from.
+VIEWS = {
+    'track',   tabTrack,   'Track map',        'A run or lap on the map, coloured by speed, g, roll, ...'
+    'gvsr',    tabGvsR,    'Lat g vs radius',  'Cornering grip against corner radius, with the grip envelope'
+    'apex',    tabApex,    'Apex speed',       'Speed at the tightest point of each corner'
+    'gg',      tabGG,      'g-g & roll',       'Braking vs cornering g, and the roll gradient; compares runs'
+    'laps',    tabLaps,    'Lap times',        'Lap times per run, next to your hand times'
+    'corners', tabCorners, 'Corners',          'Table of every corner, with filters'
+    };
+PLOTS = {
+    'Custom plot',             'Choose any x axis and channels yourself',                   struct()
+    'Speed vs time',           'GNSS and inverter speed',                                   struct('x', 'tRunS', 'y', {{'gnss', 'inv'}})
+    'Speed and lateral g',     'Both against time, with a y axis each',                     struct('x', 'tRunS', 'y', {{'speed', 'lat'}})
+    'Laps overlaid',           'Speed against distance into the lap, every lap of a run',   struct('x', 'dLap', 'y', {{'speed'}})
+    'Wheel slip',              'Inverter minus GNSS speed (GNSS lags, so expect false spikes when speed changes fast)', struct('x', 'tRunS', 'y', {{'slip'}})
+    'Long g vs speed',         'Acceleration and braking at each speed',                    struct('x', 'speed', 'y', {{'lon'}})
+    };
+g = uigridlayout(tabNew, [size(VIEWS, 1) + size(PLOTS, 1) + 3, 3], 'Scrollable', 'on');
+g.RowHeight = repmat({30}, 1, size(VIEWS, 1) + size(PLOTS, 1) + 3);  g.ColumnWidth = {190, '1x', 80};
+pickLbl = uilabel(g, 'Text', 'Ready-made views', 'FontWeight', 'bold');  pickLbl.Layout.Column = [1 3];
+for iView = 1:size(VIEWS, 1)
+    uibutton(g, 'Text', VIEWS{iView, 3}, 'ButtonPushedFcn', @(~, ~) onPickView(iView));
+    pickLbl = uilabel(g, 'Text', VIEWS{iView, 4});  pickLbl.Layout.Column = [2 3];
+    addTabMenu(VIEWS{iView, 2});
+end
+pickLbl = uilabel(g, 'Text', 'New plot (change the axes and channels on its tab)', 'FontWeight', 'bold');  pickLbl.Layout.Column = [1 3];
+for iPlot = 1:size(PLOTS, 1)
+    uibutton(g, 'Text', PLOTS{iPlot, 1}, 'ButtonPushedFcn', @(~, ~) onPickPlot(iPlot));
+    pickLbl = uilabel(g, 'Text', PLOTS{iPlot, 2});  pickLbl.Layout.Column = [2 3];
+end
+pickLbl = uilabel(g, 'FontColor', [0.5 0.5 0.5], 'Text', ...
+    'Close a tab with its ✕ (or right-click it). Your tabs are remembered for next time, and saved with the log by Save.');
+pickLbl.Layout.Column = [1 3];
 
 % Proportional column widths so tables fill their space at any size
 % (fixed pixel widths leave an empty black area when a table is widened)
@@ -405,14 +461,14 @@ fillColumns(mapTable, {'13x', '8x', '6x', '20x', '9x'});
 fillColumns(setTable, {'30x', '10x', '6x'});
 
 % ---- draggable dividers -------------------------------------------------
-% drag.active: 0 = not dragging, 1 = main divider, 2 = lap-times divider
-drag = struct('active', 0, 'x0', 0, 'w0', 0);
+% drag.active: 0 = not dragging, 1 = main divider, 2 = lap-times divider, 3 = map divider
+drag = struct('active', 0, 'x0', 0, 'w0', 0, 'total', 1);
 % Overview & runs preview state. tool / run / rng / lim / pts / drag: the
 % open run tool (see startTool). ov: its preview graphics. lineStep: 0 = not
 % drawing a lap line, 1/2 = waiting for its first/second point on the map.
 ed = struct('h', [], 'mapH', [], 'mapVer', -1, 'xl', [], 'tool', '', 'run', 0, 'rng', [0 0], 'lim', [0 0], ...
     'pts', zeros(1, 0), 'drag', 0, 'ov', gobjects(0), 'lineStep', 0, 'linePt', [], 'tmp', [], ...
-    'mapView', [], 'pan', []);   % mapView: [xmin xmax ymin ymax] the map was panned/zoomed to ([] = fit)
+    'mapRaw', [], 'mapFit', [], 'mapStale', false, 'picks', 0, 'mapBox', zeros(1, 2), 'mapFits', 0, 'sliding', false, 'mapView', [], 'pan', []);   % mapRaw: limits of what the map should show; mapFit: the same widened to fill the space; sliding: a zoom slider is being dragged   % mapView: [xmin xmax ymin ymax] the map was panned/zoomed to ([] = fit)
 fig.WindowButtonDownFcn   = @onMouseDown;
 fig.WindowButtonMotionFcn = @onMouseMove;
 fig.WindowButtonUpFcn     = @onMouseUp;
@@ -421,6 +477,9 @@ fig.WindowKeyPressFcn     = @onKey;
 fig.CloseRequestFcn       = @(~, ~) onClose();
 tabs.SelectionChangedFcn  = @(~, ~) onTabChanged();
 setHint();
+for iView = 1:size(VIEWS, 1), VIEWS{iView, 2}.Parent = []; end     % all closed, then reopen the last-used tabs
+restoreTabs(tabsFromJson(getpref('IMUAnalyser', 'tabs', '{}')));
+showTab(tabRuns);
 
 % ---- start ----------------------------------------------------------------
 if nargin >= 1 && ~isempty(mf4File)
@@ -456,8 +515,9 @@ end
             return;
         end
         S.file = f;  S.session = '';  S.cache = containers.Map();  S.res = [];  S.prep = [];
-        [S.seg, S.splitNote] = loadSplits(f);
+        [S.seg, S.splitNote, savedTabs] = loadSplits(f);
         resetForNewFile();
+        restoreTabs(savedTabs);
         fileEdit.Value = f;
         dlg.Message = 'Finding IMU, GNSS and inverter groups by CAN ID...';
         % which group holds which channel depends only on the file, so it is
@@ -479,7 +539,7 @@ end
                 'Channel mapping table (the group list is in the Log tab), then press Analyse.'], ...
                 strjoin(mapTable.Data(missing, 1), ', ')), 'Channels not found', 'Icon', 'warning');
             logArea.Value = S.groupList;
-            tabs.SelectedTab = tabLog;
+            showTab(tabLog);
         else
             onAnalyse();
         end
@@ -532,7 +592,7 @@ end
         if ~runSegment(selIntervals()), return; end
         fileLoaded();
         if reanalysis && ~isempty(S.session), setDirty(true); end   % new settings go into the session
-        tabs.SelectedTab = tabRuns;
+        showTab(tabRuns);
 
         function ok = readAndPrepare()
         % Read every channel in the mapping table, then imuPrepare -> S.prep
@@ -607,7 +667,7 @@ end
         % Before closing or opening another file: offer to save unsaved edits
         ok = true;
         if ~S.dirty || isempty(S.res), return; end
-        a = uiconfirm(fig, 'Save your changes to the runs first?', 'Unsaved changes', ...
+        a = uiconfirm(fig, 'Save your changes (runs, lap line, plot tabs) first?', 'Unsaved changes', ...
             'Options', {'Save', 'Don''t save', 'Cancel'}, 'DefaultOption', 1, 'CancelOption', 3);
         switch a
             case 'Save',   ok = onSave();
@@ -617,6 +677,7 @@ end
 
     function onClose()
         if ~okToDiscard(), return; end
+        for q = 1:size(VIEWS, 1), delete(VIEWS{q, 2}); end    % closed ones aren't in the window
         delete([fig setFig]);
     end
 
@@ -677,7 +738,7 @@ end
             'mf4', S.file, 'prep', S.prep, 'seg', seg, 'P', S.P, 'settingsTable', {setTable.Data}, ...
             'speedSource', speedDrop.Value, 'attitude', attDrop.Value, 'mapping', {mapTable.Data}, ...
             'groupList', {S.groupList}, 'splitNote', S.splitNote, 'selT', selIntervals(), 'selGroup', S.selGroup, ...
-            'timeline', ed.xl, 'mapView', ed.mapView);
+            'timeline', ed.xl, 'mapView', ed.mapView, 'openTabs', {openTabs()});
         try
             save(out, 'session', '-mat', '-v7');
             ok = true;
@@ -706,6 +767,7 @@ end
         speedDrop.Value = X.speedSource;  attDrop.Value = X.attitude;
         resetForNewFile();
         S.selGroup = X.selGroup;  ed.mapView = X.mapView;
+        if isfield(X, 'openTabs'), restoreTabs(X.openTabs); elseif isfield(X, 'plotTabs'), restoreTabs(X.plotTabs); end
         fileEdit.Value = f;
         useSavedHandTimes();
         if ~runSegment(X.selT), return; end
@@ -713,7 +775,7 @@ end
         if ~isempty(X.timeline), zoomTimeline(X.timeline); end
         fileLoaded();
         setDirty(false);
-        tabs.SelectedTab = tabRuns;
+        showTab(tabRuns);
         if ~isfile(S.file)
             statusLbl.Text = [statusLbl.Text ' (MF4 not found: can''t re-analyse)'];
         end
@@ -903,7 +965,7 @@ end
         if ~isvalid(setFig), return; end
         if strcmp(setFig.Visible, 'off')
             p = fig.Position;
-            setFig.Position(1:2) = [p(1) + 40, max(40, p(2) + p(4) - setFig.Position(4) - 40)];
+            setFig.Position = fitToScreen([p(1) + 40, p(2) + p(4) - setFig.Position(4) - 40, setFig.Position(3:4)]);
         end
         setFig.Visible = 'on';
         figure(setFig);
@@ -1004,12 +1066,19 @@ end
     end
 
     function markStale()
-        S.stale = [tabTrack tabGvsR tabApex tabGG tabSpeed tabLaps tabCorners];
+        S.stale = allViews();
         onTabChanged();
+    end
+
+    function v = allViews()
+        v = [tabTrack tabGvsR tabApex tabGG tabLaps tabCorners plotTabs.tab];
     end
 
     function onTabChanged()
         tb = tabs.SelectedTab;
+        drawTabBar();
+        if tb == tabNew, return; end
+        if tb == tabRuns && ed.mapStale, drawToolMap(); end
         if ~isempty(S.view) && any(S.stale == tb), drawTab(tb); end
     end
 
@@ -1036,12 +1105,6 @@ end
             ggRun.ItemsData = num2cell([0 -1 1:numel(V.runName)]);
             if isnumeric(prevGG) && prevGG <= numel(V.runName), ggRun.Value = prevGG; else, ggRun.Value = 0; end
             drawGG();
-        elseif tb == tabSpeed
-            prevSp = spRun.Value;
-            spRun.Items = V.runName(:)';  spRun.ItemsData = num2cell(1:numel(V.runName));
-            if isempty(V.runName), spRun.Items = {'-'};  spRun.ItemsData = {0}; end
-            if isnumeric(prevSp) && prevSp >= 1 && prevSp <= numel(V.runName), spRun.Value = prevSp; end
-            drawSpeed();
         elseif tb == tabTrack
             % every run can be drawn (whole run); laps are an option within it
             [ci, ck] = trackColourItems(V);  prevC = colDrop.Value;
@@ -1058,12 +1121,19 @@ end
                 if isnumeric(prev) && prev >= 1 && prev <= n, runDrop.Value = prev; end
                 onRunPicked();
             end
+        else
+            k = findPlotTab(tb);
+            if ~isempty(k), fillPlotTab(k);  drawPlotTab(k); end
         end
     end
 
     function drawAllTabs()
-        % Before exporting: make sure every plot shows the current selection
-        for tb = S.stale, drawTab(tb); end
+        % Before exporting: make sure every open plot shows the current
+        % selection (and the Corners filters, which the Excel file uses)
+        if ed.mapStale, drawToolMap(); end
+        for tb = S.stale
+            if isOpen(tb) || tb == tabCorners, drawTab(tb); end
+        end
     end
 
     % ---- Track map ---------------------------------------------------------
@@ -1208,10 +1278,13 @@ end
     end
 
     function applySelection(zoomTo)
-        % The selection changed: recut the view and update what shows it
+        % The selection changed: recut the view and update what shows it.
+        % On Overview & runs the highlight, zoom and name appear first and the
+        % map follows; on another tab the map (hidden) waits until it is seen.
         if isempty(S.res), return; end
         S.view = makeView();
-        markStale();
+        S.stale = allViews();  ed.mapStale = true;
+        ed.picks = ed.picks + 1;  pick = ed.picks;
         if ~isempty(ed.h)
             for q = 1:numel(ed.h.patch)
                 on = ismember(q, S.sel);
@@ -1219,9 +1292,13 @@ end
             end
         end
         if zoomTo, zoomToSelection(); end
-        drawToolMap();
         showSelected();
         setEditorButtons();
+        if tabs.SelectedTab == tabRuns
+            drawnow;                                    % also lets a newer click in:
+            if ~isvalid(fig) || pick ~= ed.picks, return; end      % that one draws the map
+        end
+        onTabChanged();
     end
 
     function V = makeView()
@@ -1312,7 +1389,7 @@ end
             tidyRuns();
         end
         if runSegment(selT), setDirty(true); end
-        tabs.SelectedTab = tabRuns;
+        showTab(tabRuns);
     end
 
     function T = selIntervals()
@@ -1571,6 +1648,7 @@ end
     function drawToolMap()
         % GNSS map: the tool's preview if a tool is open, else the selection
         if isempty(S.res), return; end
+        ed.mapStale = false;
         sel = S.sel;  rng = zeros(0, 2);
         if any(strcmp(ed.tool, {'crop', 'add'}))
             sel = [];  rng = ed.rng;
@@ -1585,13 +1663,61 @@ end
             ed.mapH = plotGnssMap(axMap, S.res, sel, rng);
             ed.mapVer = S.resVer;
         end
+        showOthers();
         % the app pans/zooms the map itself (see mapPan / onScroll), so the
         % built-in axes interactions are switched off; keep the user's view
         disableDefaultInteractivity(axMap);
         try axMap.Toolbar.Visible = 'off'; catch, end
-        if ~isempty(ed.mapView) && ~isempty(S.res.posOrigin)
-            axMap.XLim = ed.mapView(1:2);  axMap.YLim = ed.mapView(3:4);
+        ed.mapRaw = [axMap.XLim, axMap.YLim];
+        fitMap();
+        mapZoomer.Enable = ~isempty(S.res.posOrigin);
+        syncMapZoom();
+    end
+
+    function mapResized()
+        % Refit the map when its space changes. Refitting changes the tick
+        % labels, which changes the plot area and calls this again, for ever
+        % if allowed: so at most 2 refits for one size of the space.
+        if ~isvalid(fig) || ~isvalid(axMap) || strcmp(fig.BeingDeleted, 'on'), return; end      % closing
+        p = axMap.OuterPosition(3:4);
+        if any(abs(p - ed.mapBox) > 1), ed.mapBox = p;  ed.mapFits = 0; end
+        if ed.mapFits >= 2, return; end
+        ed.mapFits = ed.mapFits + 1;
+        fitMap();
+    end
+
+    function fitMap()
+        % Set the map's limits so it fills its space: both axes have the same
+        % scale, so the range that is too short for the space is widened. A
+        % view the user zoomed or moved to keeps its centre and width.
+        if isempty(S.res) || isempty(ed.mapRaw) || isempty(S.res.posOrigin), return; end
+        p = axMap.InnerPosition;
+        if any(p(3:4) < 20), return; end
+        L = ed.mapRaw;  k = p(4) / p(3);
+        dx = max(diff(L(1:2)), diff(L(3:4)) / k);
+        ed.mapFit = [mean(L(1:2)) + [-0.5 0.5] * dx, mean(L(3:4)) + [-0.5 0.5] * dx * k];
+        v = ed.mapFit;
+        if ~isempty(ed.mapView)
+            v = [ed.mapView(1:2), mean(ed.mapView(3:4)) + [-0.5 0.5] * diff(ed.mapView(1:2)) * k];
         end
+        now = [axMap.XLim, axMap.YLim];
+        if max(abs(now - v)) < 0.005 * diff(v(1:2)), return; end      % already there (also stops this repeating itself)
+        axMap.XLim = v(1:2);  axMap.YLim = v(3:4);
+        syncMapZoom();
+    end
+
+    function setMapShare(f)
+        % Give the map the fraction f of the width, the timeline the rest
+        f = min(max(f, 0.2), 0.8);
+        edPlots.ColumnWidth = {sprintf('%.3fx', 1 - f), 8, sprintf('%.3fx', f)};
+    end
+
+    function showOthers()
+        % "Other runs" tick box; with nothing selected the grey is all there
+        % is, so it always shows
+        if isempty(ed.mapH) || isempty(ed.mapH.grey) || ~isvalid(ed.mapH.grey), return; end
+        nothing = isempty(S.sel) && isempty(ed.tool);
+        ed.mapH.grey.Visible = othersChk.Value || nothing;
     end
 
     function mapPan(stage)
@@ -1617,6 +1743,23 @@ end
         axMap.XLim = x + (axMap.XLim - x) * f;
         axMap.YLim = y + (axMap.YLim - y) * f;
         ed.mapView = [axMap.XLim, axMap.YLim];
+        syncMapZoom();
+    end
+
+    function mapZoomed(z)
+        % Map zoom slider: z = times the fitted view was doubled in scale;
+        % zooms about the middle of the map
+        if isempty(S.res) || isempty(ed.mapFit) || isempty(S.res.posOrigin), return; end
+        ed.sliding = true;
+        mapZoom(mean(axMap.XLim), mean(axMap.YLim), diff(ed.mapFit(1:2)) / 2 ^ z / diff(axMap.XLim));
+        ed.sliding = false;
+    end
+
+    function syncMapZoom()
+        % Put the slider where the map's zoom is (scroll wheel, fit, new run)
+        if ed.sliding || isempty(ed.mapFit), return; end
+        z = log2(diff(ed.mapFit(1:2)) / diff(axMap.XLim));
+        mapZoomer.Value = min(max(z, mapZoomer.Limits(1)), mapZoomer.Limits(2));
     end
 
     function mapResetView()
@@ -1752,6 +1895,35 @@ end
         else
             tlScroll.Enable = 'off';  tlScroll.Limits = [0 1];  tlScroll.Value = 0;
         end
+        if ~ed.sliding                          % zoom slider: 0 = whole log, 1 = closest
+            tlZoom.Value = min(max(log(w / diff(full)) / log(closest() / diff(full)), 0), 1);
+        end
+    end
+
+    function w = closest()
+        % Closest zoom of the timeline slider: 5 s wide
+        w = diff(tToX(S.res, S.res.t(1) + [0 5]));
+    end
+
+    function tlZoomed(v)
+        % Timeline zoom slider: keeps the middle of the view in place, or, if
+        % that isn't in a run (e.g. logger off), heads for the nearest run.
+        % From the whole log it heads for the selected runs.
+        if isempty(S.res), return; end
+        full = diff(tToX(S.res, S.res.t([1 end])));
+        w = full * (closest() / full) ^ v;
+        ed.sliding = true;
+        mid = mean(axTl.XLim);
+        if ~isempty(S.res.runStart)
+            a = tToX(S.res, S.res.t(S.res.runStart));  b = tToX(S.res, S.res.t(S.res.runEnd));
+            if ~isempty(S.sel) && diff(axTl.XLim) > 0.99 * full
+                mid = (min(a(S.sel)) + max(b(S.sel))) / 2;
+            elseif ~any(mid >= a(:) & mid <= b(:))
+                centre = (a(:) + b(:)) / 2;  [~, k] = min(abs(centre - mid));  mid = centre(k);
+            end
+        end
+        zoomTimeline(mid + [-0.5 0.5] * w);
+        ed.sliding = false;
     end
 
     function onTlScroll(left)
@@ -1977,7 +2149,7 @@ end
     % ---- the split file next to a log --------------------------------------------
     function ok = saveSplitsTo(fname, rr)
         % <log>.splits.json for runs rr (rows of S.seg.runs): run times
-        % (logger clock, s), names, split groups, lap line, hand lap times
+        % (logger clock, s), names, split groups, lap line, hand lap times, and the open tabs
         ok = false;
         R = S.seg.runs(rr, :);  names = S.seg.runName(rr);  grp = S.seg.group(rr);
         for q = 1:numel(grp)                    % a group needs two parts to mean anything
@@ -2006,7 +2178,7 @@ end
         out = struct('log', [base '.mf4'], 'note', ['Written by IMUAnalyser. Times are seconds on the logger clock; ', ...
             'start/finish are for reading only. Delete this file to start again from one run per logged stretch.'], ...
             'runsSetByHand', S.seg.manual || numel(rr) < size(S.seg.runs, 1), 'runs', {runs}, 'lapLine', {line}, ...
-            'handLapTimes', {hand});
+            'handLapTimes', {hand}, 'openTabs', {openTabs()});
         try
             fid = fopen(fname, 'w');
             fwrite(fid, jsonencode(out, 'PrettyPrint', true));
@@ -2115,10 +2287,271 @@ end
         if numel(sets) < 2, sets = sets([]); end          % one group alone: compare its runs
     end
 
-    % ---- Speed vs time -------------------------------------------------------
-    function drawSpeed()
-        if isempty(S.view), return; end
-        plotSpeedTime(axSpeed, S.view, spRun.Value, spSrc.Value);
+    % ---- Plot tabs ------------------------------------------------------------
+    % Each has its own controls on the left (name, run, x axis, channels to
+    % tick, layout, style) and its plot on the right. Its choices are kept in
+    % plotTabs(k).cfg and saved with the log or session.
+    function k = findPlotTab(tb)
+        k = find(arrayfun(@(p) p.tab == tb, plotTabs), 1);
+    end
+
+    function tb = addPlotTab(cfg)
+        % New plot tab showing cfg, after the tabs already open
+        cfg = plotTabCfg(cfg);
+        tb = uitab(tabs, 'Title', cfg.title);
+        addTabMenu(tb);
+        g1 = uigridlayout(tb, [1 2]);  g1.ColumnWidth = {250, '1x'};
+        c = uigridlayout(g1, [8 2]);  c.Padding = [0 0 0 0];  c.RowSpacing = 5;
+        c.ColumnWidth = {48, '1x'};  c.RowHeight = {24, 24, 24, 20, '1x', 24, 24, 26};
+        edited = @(~, ~) onPlotEdit(tb);
+        h = struct();
+        uilabel(c, 'Text', 'Name:');
+        h.name = uieditfield(c, 'text', 'Value', cfg.title, 'ValueChangedFcn', edited);
+        uilabel(c, 'Text', 'Run:');
+        h.run = uidropdown(c, 'Items', {'-'}, 'ItemsData', {-1}, 'ValueChangedFcn', @(~, ~) drawPlotTab(findPlotTab(tb)), ...
+            'Tooltip', 'One of the runs selected in the session tree, or all of them overlaid');
+        uilabel(c, 'Text', 'X axis:');
+        h.x = uidropdown(c, 'ValueChangedFcn', edited);
+        lb = uilabel(c, 'Text', 'Y axis: tick one or more channels');  lb.Layout.Column = [1 2];
+        h.y = uitree(c, 'checkbox', 'CheckedNodesChangedFcn', edited);  h.y.Layout.Column = [1 2];
+        uilabel(c, 'Text', 'Layout:');
+        h.layout = uidropdown(c, 'Items', {'One plot', 'A panel per unit'}, 'ItemsData', {'one', 'stack'}, ...
+            'Value', cfg.layout, 'ValueChangedFcn', edited, 'Tooltip', ...
+            ['One plot: a second unit uses the right-hand y axis (three or more units always get a panel each). ', ...
+            'A panel per unit: stacked plots that zoom together in x.']);
+        uilabel(c, 'Text', 'Style:');
+        h.style = uidropdown(c, 'Items', {'Automatic', 'Lines', 'Dots'}, 'ItemsData', {'auto', 'line', 'dots'}, ...
+            'Value', cfg.style, 'ValueChangedFcn', edited, 'Tooltip', ...
+            'Automatic: lines against time or distance, dots when one channel is plotted against another');
+        btns = uigridlayout(c, [1 2]);  btns.Padding = [0 0 0 0];  btns.ColumnSpacing = 6;  btns.Layout.Column = [1 2];
+        uibutton(btns, 'Text', 'Duplicate', 'ButtonPushedFcn', @(~, ~) onDuplicatePlot(tb), ...
+            'Tooltip', 'New plot tab starting from this one');
+        uibutton(btns, 'Text', 'Close tab', 'ButtonPushedFcn', @(~, ~) onCloseTab(tb));
+        h.panel = uipanel(g1, 'BorderType', 'none');
+        plotTabs(end + 1) = struct('tab', tb, 'cfg', cfg, 'h', h, 'tl', [], 'axs', [], 'view', []);
+        S.stale = [S.stale, tb];
+        fillPlotTab(numel(plotTabs));
+    end
+
+    function fillPlotTab(k)
+        % List the runs selected now and the channels this log has, keeping
+        % the tab's choices
+        h = plotTabs(k).h;  cfg = plotTabs(k).cfg;  V = S.view;
+        prev = h.run.Value;  runs = {};
+        if ~isempty(V), runs = V.runName(:)'; end
+        n = numel(runs);
+        if n == 0, h.run.Items = {'-'};  h.run.ItemsData = {-1};
+        elseif n == 1, h.run.Items = runs;  h.run.ItemsData = {1};
+        else, h.run.Items = [runs, {'All selected runs (overlaid)'}];  h.run.ItemsData = num2cell([1:n 0]);
+        end
+        if ismember(prev, [h.run.ItemsData{:}])
+            h.run.Value = prev;
+        else                                                   % first run (with laps, if the x axis needs them)
+            first = h.run.ItemsData{1};
+            if n > 0 && ismember(cfg.x, {'tLap', 'dLap'}) && ~isempty(V.laps), first = min(V.laps(:, LAP.run)); end
+            h.run.Value = first;
+        end
+        [xi, xk, yi, yk] = plotTabItems(V);
+        if ~ismember(cfg.x, xk)                                % saved channel this log doesn't have
+            xi{end + 1} = [cfg.x ' (not in this log)'];  xk{end + 1} = cfg.x;
+        end
+        h.x.Items = xi;  h.x.ItemsData = xk;  h.x.Value = cfg.x;
+        have = {};
+        if ~isempty(h.y.Children), have = {h.y.Children.NodeData}; end
+        if ~isequal(have, yk)
+            delete(h.y.Children);
+            for q = 1:numel(yk), uitreenode(h.y, 'Text', yi{q}, 'NodeData', yk{q}); end
+        end
+        kids = h.y.Children;
+        h.y.CheckedNodes = kids(ismember({kids.NodeData}, cfg.y));
+    end
+
+    function drawPlotTab(k)
+        if isempty(k) || isempty(S.view), return; end
+        p = plotTabs(k);
+        % changing the channels or layout keeps the x zoom; a new run, x axis
+        % or selection starts from the full range
+        key = {p.cfg.x, p.h.run.Value, S.sel, S.resVer};  xl = [];
+        if ~isempty(p.view) && isequal(p.view.key, key) && all(isvalid(p.axs)) && ~isequal(p.axs(1).XLim, p.view.full)
+            xl = p.axs(1).XLim;
+        end
+        [p.tl, p.axs] = plotXY(p.h.panel, S.view, p.h.run.Value, p.cfg);
+        p.view = struct('key', {key}, 'full', p.axs(1).XLim);
+        if ~isempty(xl), xlim(p.axs(1), xl); end
+        plotTabs(k) = p;
+    end
+
+    function onPlotEdit(tb)
+        % A control on a plot tab was changed
+        k = findPlotTab(tb);  h = plotTabs(k).h;  old = plotTabs(k).cfg;
+        nodes = h.y.Children;  listed = {nodes.NodeData};  ticked = {};
+        if ~isempty(h.y.CheckedNodes), ticked = {h.y.CheckedNodes.NodeData}; end
+        cfg = old;
+        cfg.x = h.x.Value;  cfg.layout = h.layout.Value;  cfg.style = h.style.Value;
+        % channels in list order; ones this log lacks stay chosen for logs that have them
+        cfg.y = [listed(ismember(listed, ticked)), old.y(~ismember(old.y, listed))];
+        if isempty(strtrim(h.name.Value)), h.name.Value = old.title; end
+        cfg.title = strtrim(h.name.Value);
+        plotTabs(k).cfg = cfg;  tb.Title = cfg.title;
+        drawTabBar();
+        setDirty(true);
+        rememberTabs();
+        drawPlotTab(k);
+    end
+
+    function onPickPlot(q)
+        % A new plot from the "+" tab; names already used get a number
+        names = {};  if ~isempty(plotTabs), a = [plotTabs.cfg];  names = {a.title}; end
+        cfg = PLOTS{q, 3};  cfg.title = PLOTS{q, 1};  n = 1;
+        while ismember(cfg.title, names), n = n + 1;  cfg.title = sprintf('%s %d', PLOTS{q, 1}, n); end
+        showNewPlot(addPlotTab(cfg));
+    end
+
+    function onDuplicatePlot(tb)
+        p = plotTabs(findPlotTab(tb));
+        p.cfg.title = [p.cfg.title ' (copy)'];
+        new = addPlotTab(p.cfg);
+        plotTabs(end).h.run.Value = p.h.run.Value;
+        showNewPlot(new);
+    end
+
+    function showNewPlot(tb)
+        showTab(tb);
+        setDirty(true);
+        rememberTabs();
+        onTabChanged();
+    end
+
+    % ---- Opening and closing tabs ------------------------------------
+    function tf = isOpen(tb)
+        tf = any(tabs.Children == tb);
+    end
+
+    function showTab(tb)
+        tabs.SelectedTab = tb;
+        drawTabBar();
+        if tb == tabRuns && ed.mapStale, drawToolMap(); end
+    end
+
+    function drawTabBar()
+        % One button per tab, plus a close button on those that can be
+        % closed. Rebuilt only when tabs were opened or closed; otherwise
+        % just the names and the highlight are updated.
+        kids = tabs.Children;  n = numel(kids);
+        if numel(bar.tabs) ~= n || ~all(bar.tabs == kids)
+            delete(tabBar.Children);
+            bar.tabs = kids;  bar.btn = gobjects(1, n);  bar.x = gobjects(1, n);  bar.on = NaN(1, n);
+            tabBar.ColumnWidth = repmat({'fit', 26, 5}, 1, n);       % name, close, gap
+            for q = 1:n
+                tb = kids(q);  fixed = q <= 3;                       % "+", Overview & runs, Log
+                b = uibutton(tabBar, 'Text', tb.Title, 'ButtonPushedFcn', @(~, ~) onBarClicked(tb));
+                b.Layout.Row = 1;  b.Layout.Column = 3 * q - 2;
+                if fixed, b.Layout.Column = 3 * q - [2 1];  end
+                bar.btn(q) = b;
+                if q == 1, b.Tooltip = 'Pick the tabs you want'; end
+                if fixed, continue; end
+                b.ContextMenu = tb.ContextMenu;
+                b = uibutton(tabBar, 'Text', char(10005), 'Tooltip', 'Close this tab', 'ButtonPushedFcn', @(~, ~) onCloseTab(tb));
+                b.Layout.Row = 1;  b.Layout.Column = 3 * q - 1;
+                bar.x(q) = b;
+            end
+        end
+        for q = 1:n
+            on = kids(q) == tabs.SelectedTab;
+            if bar.on(q) == on && strcmp(bar.btn(q).Text, kids(q).Title), continue; end      % already right
+            bar.on(q) = on;
+            look = {'BackgroundColorMode', 'auto', 'FontColorMode', 'auto'};      % the light/dark theme's own colours
+            if on, look = {'BackgroundColor', [0.16 0.42 0.72], 'FontColor', [1 1 1]}; end
+            set(bar.btn(q), 'Text', kids(q).Title, look{:});
+            if q > 3, set(bar.x(q), look{:}); end
+        end
+    end
+
+    function onBarClicked(tb)
+        showTab(tb);
+        onTabChanged();
+    end
+
+    function onPickView(q)
+        % Open a ready-made view, or go to it if it is already open
+        if ~isOpen(VIEWS{q, 2}), VIEWS{q, 2}.Parent = tabs;  rememberTabs(); end
+        showTab(VIEWS{q, 2});
+        onTabChanged();
+    end
+
+    function addTabMenu(tb)
+        % Right-click menu of a tab that can be closed
+        cm = uicontextmenu(fig);
+        uimenu(cm, 'Text', 'Close', 'MenuSelectedFcn', @(~, ~) onCloseTab(tb));
+        uimenu(cm, 'Text', 'Close others', 'MenuSelectedFcn', @(~, ~) onCloseOthers(tb));
+        tb.ContextMenu = cm;
+    end
+
+    function onCloseTab(tb)
+        if ~isempty(findPlotTab(tb)), setDirty(true); end    % a plot's choices are lost; a view's are kept
+        closeTab(tb);
+        rememberTabs();
+        onTabChanged();
+    end
+
+    function onCloseOthers(tb)
+        kids = tabs.Children;  kids = kids(4:end);       % not Overview & runs, Log, "+"
+        kids = kids(kids ~= tb);
+        showTab(tb);
+        for q = 1:numel(kids)
+            if ~isempty(findPlotTab(kids(q))), setDirty(true); end
+            closeTab(kids(q));
+        end
+        rememberTabs();
+        onTabChanged();
+    end
+
+    function closeTab(tb)
+        if tabs.SelectedTab == tb                 % show the tab on its left
+            kids = tabs.Children;
+            showTab(kids(find(kids == tb) - 1));
+        end
+        k = findPlotTab(tb);
+        if isempty(k), tb.Parent = [];  return; end
+        if ~isempty(S.stale), S.stale(S.stale == tb) = []; end
+        plotTabs(k) = [];
+        delete(tb.ContextMenu);  delete(tb);
+    end
+
+    function list = openTabs()
+        % The optional tabs now open, in order, as saved with a log or
+        % session: struct('view', key) for a ready-made view, or a plotTabCfg
+        kids = tabs.Children;  kids = kids(4:end);  list = cell(1, numel(kids));
+        for q = 1:numel(kids)
+            k = findPlotTab(kids(q));
+            if ~isempty(k), list{q} = plotTabs(k).cfg;
+            else, list{q} = struct('view', VIEWS{cellfun(@(v) v == kids(q), VIEWS(:, 2)), 1});
+            end
+        end
+    end
+
+    function restoreTabs(list)
+        % Swap the optional tabs for a saved list (see openTabs). Anything
+        % but a list (none saved) leaves the open ones as they are.
+        if ~iscell(list), return; end
+        kids = tabs.Children;
+        for q = 4:numel(kids), closeTab(kids(q)); end
+        for q = 1:numel(list)
+            if ~isstruct(list{q}), continue; end
+            if isfield(list{q}, 'view')
+                k = find(strcmp(VIEWS(:, 1), list{q}.view), 1);
+                if ~isempty(k), VIEWS{k, 2}.Parent = tabs; end
+            else
+                addPlotTab(list{q});
+            end
+        end
+        drawTabBar();
+    end
+
+    function rememberTabs()
+        % Keep the open tabs as a MATLAB preference: the next start, and
+        % logs with no tabs saved, use them
+        setpref('IMUAnalyser', 'tabs', jsonencode(struct('tabs', {openTabs()})));
     end
 
     % ---- Pop out and Export ------------------------------------------------
@@ -2137,10 +2570,6 @@ end
             fg = figure('Name', ['g-g and roll - ' base]);
             plotGG(subplot(1, 2, 1, 'Parent', fg), S.view, ggRun.Value, ggOnly.Value, compareSets());
             plotRoll(subplot(1, 2, 2, 'Parent', fg), S.view, ggRun.Value, ggOnly.Value, compareSets());
-        elseif sel == tabSpeed
-            r = spRun.Value;
-            if ~isnumeric(r) || r == 0, return; end
-            plotSpeedTime(axes(figure('Name', sprintf('Speed vs time %s - %s', S.view.runName{r}, base))), S.view, r, spSrc.Value);
         elseif sel == tabRuns
             fg = figure('Name', ['Overview and runs - ' base]);
             tl = tiledlayout(fg, 1, 5);
@@ -2150,8 +2579,11 @@ end
             r = runDrop.Value;
             if ~isnumeric(r) || r == 0, return; end
             plotTrack(axes(figure('Name', sprintf('Track map %s - %s', S.view.runName{r}, base))), S.view, r, lapDrop.Value, colDrop.Value);
+        elseif ~isempty(findPlotTab(sel))
+            p = plotTabs(findPlotTab(sel));
+            plotXY(figure('Name', [p.cfg.title ' - ' base]), S.view, p.h.run.Value, p.cfg);
         else
-            uialert(fig, 'Pick a tab with a plot (Overview & runs, Track map, Lat g vs radius, Apex speed, g-g, Speed vs time or Lap times).', ...
+            uialert(fig, 'Pick a tab with a plot (any tab except Corners and Log).', ...
                 'No plot on this tab', 'Icon', 'info');
         end
     end
@@ -2168,13 +2600,19 @@ end
         drawAllTabs();                          % every plot shows the current selection
         cleanup = onCleanup(@() close(dlg));
 
-        plotsToSave = {axTl, 'overview_runs';  axMap, 'gnss_map';  axGR, 'latg_vs_radius';  axApex, 'apex_speed'; ...
-                       axLaps, 'lap_times';  axGG, 'gg_diagram';  axRoll, 'roll_vs_latg';  axSpeed, 'speed_vs_time'};
+        plotsToSave = {axTl, 'overview_runs';  axMap, 'gnss_map'};       % plots: the open tabs only
+        if isOpen(tabGvsR), plotsToSave(end + 1, :) = {axGR, 'latg_vs_radius'}; end
+        if isOpen(tabApex), plotsToSave(end + 1, :) = {axApex, 'apex_speed'}; end
+        if isOpen(tabLaps), plotsToSave(end + 1, :) = {axLaps, 'lap_times'}; end
+        if isOpen(tabGG),   plotsToSave(end + 1, :) = {axGG, 'gg_diagram'};  plotsToSave(end + 1, :) = {axRoll, 'roll_vs_latg'}; end
+        for k = 1:numel(plotTabs)               % plot tabs: numbered, as names can repeat
+            plotsToSave(end + 1, :) = {plotTabs(k).tl, sprintf('plot%d_%s', k, regexprep(plotTabs(k).cfg.title, '[^\w\-]', '_'))}; %#ok<AGROW>
+        end
         for k = 1:size(plotsToSave, 1)
             exportgraphics(plotsToSave{k, 1}, fullfile(folder, sprintf('%s_%s.png', base, plotsToSave{k, 2})), 'Resolution', 200);
         end
         % track maps: every run whole, plus its best lap if it has laps
-        for r = 1:numel(S.view.runName)
+        for r = 1:numel(S.view.runName) * isOpen(tabTrack)
             rn = regexprep(S.view.runName{r}, '[^\w\-]', '_');
             plotTrack(axTrack, S.view, r, 0, colDrop.Value);
             exportgraphics(axTrack, fullfile(folder, sprintf('%s_track_%s.png', base, rn)), 'Resolution', 200);
@@ -2183,7 +2621,7 @@ end
                 exportgraphics(axTrack, fullfile(folder, sprintf('%s_track_%s_bestlap.png', base, rn)), 'Resolution', 200);
             end
         end
-        drawTrack();   % put the on-screen track map back
+        if isOpen(tabTrack), drawTrack(); end   % put the on-screen track map back
 
         xl = fullfile(folder, sprintf('%s_results.xlsx', base));
         writetable(runsTable(S.view), xl, 'Sheet', 'Runs');
@@ -2198,20 +2636,23 @@ end
         delete(cleanup);
         what = 'the whole session';
         if ~isempty(S.sel) && numel(S.sel) < numel(S.res.runName), what = sprintf('the %d selected runs', numel(S.sel)); end
-        uialert(fig, sprintf('Saved plots and %s (%s) to\n%s', [base '_results.xlsx'], what, folder), 'Export done', 'Icon', 'success');
+        uialert(fig, sprintf('Saved the plots on your open tabs and %s (%s) to\n%s', [base '_results.xlsx'], what, folder), 'Export done', 'Icon', 'success');
     end
 
     % ---- draggable dividers --------------------------------------------------
     function k = hitDivider()
-        % Which divider is under the mouse: 1 = main, 2 = lap times, 0 = none
+        % Which divider is under the mouse: 1 = main, 2 = lap times, 3 = map, 0 = none
         k = 0;
         cp = fig.CurrentPoint;
         p = mainSplit.Position;                       % in figure pixels
         if cp(1) >= p(1) - 4 && cp(1) <= p(1) + p(3) + 4 && cp(2) >= p(2) && cp(2) <= p(2) + p(4)
             k = 1;  return;
         end
-        if tabs.SelectedTab == tabLaps
-            tp = tabs.Position;  q = lapSplit.Position;   % q is relative to the tab
+        if tabs.SelectedTab == tabRuns
+            p = getpixelposition(edSplit, true);
+            if cp(1) >= p(1) - 3 && cp(1) <= p(1) + p(3) + 3 && cp(2) >= p(2) && cp(2) <= p(2) + p(4), k = 3; end
+        elseif tabs.SelectedTab == tabLaps
+            tp = getpixelposition(tabs, true);  q = lapSplit.Position;   % q is relative to the tab
             x0 = tp(1) + q(1);
             if cp(1) >= x0 - 4 && cp(1) <= x0 + q(3) + 6 && cp(2) >= tp(2) && cp(2) <= tp(2) + tp(4) - 30
                 k = 2;
@@ -2226,7 +2667,13 @@ end
             return;
         end
         drag.active = k;  drag.x0 = fig.CurrentPoint(1);
-        if k == 1, drag.w0 = main.ColumnWidth{1}; else, drag.w0 = lapGrid.ColumnWidth{3}; end
+        switch k
+            case 1, drag.w0 = main.ColumnWidth{1};
+            case 2, drag.w0 = lapGrid.ColumnWidth{3};
+            case 3
+                p = getpixelposition(edPlots, true);  q = getpixelposition(edSplit, true);
+                drag.w0 = p(1) + p(3) - q(1) - q(3);  drag.total = p(3) - q(3);
+        end
     end
 
     function onMouseMove(~, ~)
@@ -2245,6 +2692,8 @@ end
         if drag.active == 1
             w = min(max(drag.w0 + dx, 260), fig.Position(3) - 400);
             main.ColumnWidth = {w, 8, '1x'};
+        elseif drag.active == 3
+            setMapShare((drag.w0 - dx) / drag.total);
         else
             w = min(max(drag.w0 - dx, 200), tabs.Position(3) - 250);
             lapGrid.ColumnWidth = {'1x', 8, w};
@@ -2252,6 +2701,10 @@ end
     end
 
     function onMouseUp(~, ~)
+        if drag.active == 3
+            f = sscanf(edPlots.ColumnWidth{3}, '%f');  setpref('IMUAnalyser', 'mapShare', f);
+            fitMap();
+        end
         drag.active = 0;
         editorUp();
     end
