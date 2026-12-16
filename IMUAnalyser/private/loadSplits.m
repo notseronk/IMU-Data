@@ -14,6 +14,7 @@ try
         if isfield(R, 'group'), seg.group = cellfun(@char, {R.group}', 'UniformOutput', false); end
     end
     seg.manual = isfield(J, 'runsSetByHand') && isequal(J.runsSetByHand, true) && ~isempty(seg.runs);
+    if isfield(J, 'lapStarts_s') && isnumeric(J.lapStarts_s), seg.lapStarts = J.lapStarts_s(:); end
     if isfield(J, 'lapLine') && numel(J.lapLine) == 2
         L = J.lapLine;  if iscell(L), L = [L{:}]; end
         seg.lapLine = [[L.lat]', [L.lon]'];

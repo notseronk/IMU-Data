@@ -6,6 +6,7 @@ function res = imuSegment(prep, seg, P)
 %                (loggedStretches); the user splits them from there.
 %   seg.runName  names for those runs (cell; optional). Without seg.runs
 %                they are kept only if the number of runs is the same.
+%   seg.lapStarts  times (s) a lap starts at (set by Crop; optional)
 %   seg.lapLine  2 x 2 [lat lon; lat lon], the ends of a start/finish line.
 %                Empty = cut laps from the gyro heading.
 if nargin < 2 || isempty(seg), seg = struct(); end
@@ -46,7 +47,9 @@ if isfield(seg, 'lapLine') && ~isempty(seg.lapLine)
         lineXY = latLonToXY(lapLine, prep.posOrigin);
     end
 end
-[laps, runSel, lapFrac] = findLaps(t, yaw, yawS, v, runStart, runEnd, prep.posX, prep.posY, lineXY, P);
+lapStarts = zeros(0, 1);
+if isfield(seg, 'lapStarts'), lapStarts = seg.lapStarts(:); end
+[laps, runSel, lapFrac] = findLaps(t, yaw, yawS, v, runStart, runEnd, prep.posX, prep.posY, lineXY, P, lapStarts);
 [lapOf, lapClose, lapDist] = lapClosure(t, v, yaw, laps);
 lapValid = lapIsValid(laps, lapClose, lapDist, P);
 [LAP, ~] = columnIndex();

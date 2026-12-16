@@ -1,8 +1,9 @@
-function [laps, runSel, lapFrac] = findLaps(t, yaw, yawS, v, runStart, runEnd, px, py, lineXY, P)
+function [laps, runSel, lapFrac] = findLaps(t, yaw, yawS, v, runStart, runEnd, px, py, lineXY, P, lapStarts)
 % Cut each run into laps, one of two ways:
 %   - lap line (lineXY set and the run has GNSS position): a new lap each
 %     time the car crosses the start/finish line (lineCrossings)
-%   - otherwise from the gyro (gyroLapEdges)
+%   - otherwise from the gyro (gyroLapEdges), through the first of lapStarts
+%     (times, s; optional) that is inside the run, if any
 % Returns laps (one row per lap, see columnIndex), the run number of every
 % sample (runSel, 0 = parked), and how far round its lap each sample is
 % (lapFrac, 0-1 by distance).
@@ -15,7 +16,12 @@ for r = 1:numel(runStart)
         [k, tEdge] = lineCrossings(t(ii), px(ii), py(ii), lineXY, P.lapMinS);
         src = 2;
     else
-        k = gyroLapEdges(t(ii), yaw(ii), yawS(ii));
+        k0 = [];
+        if nargin > 10
+            t0 = min(lapStarts(lapStarts >= t(ii(1)) & lapStarts <= t(ii(end))));
+            if ~isempty(t0), k0 = find(t(ii) >= t0 - 1e-6, 1); end
+        end
+        k = gyroLapEdges(t(ii), yaw(ii), yawS(ii), k0);
         tEdge = t(ii(k));
         src = 1;
     end
