@@ -36,7 +36,7 @@ if ~isempty(kb)                                      % neighbouring valid laps i
     end
 end
 [cv, cLbl, cLim, cMap] = trackColour(res, cKey, jj, r);
-xs = X(jj);  ys = Y(jj);  brk = find(diff(res.t(jj)) > 1);   % dark outline underneath, broken at gaps
+xs = X(jj);  ys = Y(jj);  brk = find(pathBreaks(xs, ys, res.t(jj)));   % dark outline underneath, broken at gaps and jumps
 xs = [xs(:); NaN(numel(brk), 1)];  ys = [ys(:); NaN(numel(brk), 1)];
 [~, o] = sort([(1:numel(jj))'; brk + 0.5]);
 guide(plot(ax, xs(o), ys(o), 'k-', 'LineWidth', 6));

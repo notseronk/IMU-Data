@@ -1,7 +1,7 @@
-function gnssHighlight(h, ax, res, sel, rng)
+function gnssHighlight(h, ax, res, sel, rng, ttl0)
 % Recolour the GNSS map drawn by plotGnssMap for a new selection (sel, run
 % numbers) or tool preview (rng, rows of [start end] logger times),
-% without redrawing the rest. Also re-fits the zoom to what is highlighted.
+% without redrawing the rest (ttl0: title for a preview). Also re-fits the zoom to what is highlighted.
 if isempty(h.hi) || ~isvalid(h.hi), return; end
 jj = zeros(1, 0);  first = zeros(1, 0);                 % samples to draw; first one of each piece
 if ~isempty(rng)
@@ -26,15 +26,18 @@ else
     set(h.hi, 'XData', res.posX(jj), 'YData', res.posY(jj), 'CData', res.vG(jj) * 3.6);
     addTips(h.hi, 'Time', tStr(res, res.t(jj)), 'GNSS speed (km/h)', res.vG(jj) * 3.6, 'Lap', res.lapOf(jj));
     h.cb.Visible = 'on';
+    lim = [pctile(res.vG(jj) * 3.6, 1), pctile(res.vG(jj) * 3.6, 99)];      % so a GNSS speed spike doesn't wash the colours out
+    if diff(lim) > 0, clim(ax, lim); else, clim(ax, 'auto'); end
     box = [res.posX(jj), res.posY(jj)];
     h.grey.Color = [0.4 0.4 0.4];                        % dimmed, so the selected runs stand out
-    xe = box(:, 1);  xe([false; diff(res.t(jj)) > 1]) = NaN;      % outline broken between runs and at gaps
+    xe = box(:, 1);  xe([false; pathBreaks(box(:, 1), box(:, 2), res.t(jj))]) = NaN;    % outline broken between runs, at gaps and at jumps
     set(h.edge, 'XData', xe, 'YData', box(:, 2));
     set(h.start, 'XData', res.posX(first), 'YData', res.posY(first));
     sz = max(2, 0.03 * max([pctile(box(:, 1), 99) - pctile(box(:, 1), 1), pctile(box(:, 2), 99) - pctile(box(:, 2), 1)]));
     [V, F] = directionArrows(box(:, 1), box(:, 2), res.t(jj), 10, sz);
     set(h.arrows, 'Vertices', V, 'Faces', F);
     ttl = sprintf('%s (by speed; green = start)', name);
+    if nargin > 5 && ~isempty(ttl0), ttl = ttl0; end
 end
 if ~isempty(h.lineTxt), ttl = {ttl, h.lineTxt}; end
 if ~isempty(box)
