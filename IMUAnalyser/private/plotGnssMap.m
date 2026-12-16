@@ -9,7 +9,7 @@ function h = plotGnssMap(ax, res, sel, rng)
 [LAP, ~] = columnIndex();
 resetAx(ax);
 h.marker = plot(ax, NaN, NaN);
-h.hi = [];  h.grey = [];
+h.hi = [];  h.grey = [];  h.same = [];
 if isempty(res.posOrigin)
     text(ax, 0.5, 0.5, {'No GNSS position in this log', '(latitude/longitude, CAN ID 0xD1)'}, 'Units', 'normalized', ...
         'HorizontalAlignment', 'center');
@@ -19,11 +19,12 @@ ii = 1:10:numel(res.t);
 ii = ii(res.vG(ii) > 1 & isfinite(res.posX(ii)));
 h.grey = plot(ax, res.posX(ii), res.posY(ii), '.', 'MarkerSize', 3);
 h.all = [res.posX(ii), res.posY(ii)];                 % for the zoom when nothing is highlighted
+h.same = plot(ax, NaN, NaN, '-', 'Color', [0.5 0.5 0.5 0.45], 'LineWidth', 0.5);   % the other laps of the run (gnssLap)
 h.edge = plot(ax, NaN, NaN, 'k-', 'LineWidth', 7);     % dark outline of the selected runs
 h.hi = scatter(ax, NaN, NaN, 22, NaN, 'filled');
 h.arrows = patch(ax, 'Vertices', NaN(3, 2), 'Faces', [1 2 3], 'FaceColor', 'w', 'EdgeColor', 'k');
 h.start = plot(ax, NaN, NaN, 'o', 'MarkerSize', 9, 'MarkerFaceColor', pal('start'), 'MarkerEdgeColor', 'k');
-guide([h.edge; h.start]);  guide(h.arrows);
+guide([h.same; h.edge; h.start]);  guide(h.arrows);
 colormap(ax, pal('heat'));
 h.cb = colorbar(ax, 'southoutside');          % below: the map needs the width
   h.cb.Label.String = 'Speed (km/h)';

@@ -1,7 +1,7 @@
-function gnssHighlight(h, ax, res, sel, rng, ttl0)
+function gnssHighlight(h, ax, res, sel, rng, ttl0, keepView)
 % Recolour the GNSS map drawn by plotGnssMap for a new selection (sel, run
 % numbers) or tool preview (rng, rows of [start end] logger times),
-% without redrawing the rest (ttl0: title for a preview). Also re-fits the zoom to what is highlighted.
+% without redrawing the rest (ttl0: title for a preview; keepView: leave the zoom and colour limits). Also re-fits the zoom to what is highlighted.
 if isempty(h.hi) || ~isvalid(h.hi), return; end
 jj = zeros(1, 0);  first = zeros(1, 0);                 % samples to draw; first one of each piece
 if ~isempty(rng)
@@ -16,6 +16,7 @@ else
     end
     if isscalar(sel), name = res.runName{sel}; else, name = sprintf('%d runs', numel(sel)); end
 end
+if nargin < 7, keepView = false; end
 box = h.all;  ttl = 'GNSS position (grey = all driving)';
 if isempty(jj)
     set(h.hi, 'XData', NaN, 'YData', NaN, 'CData', NaN);
@@ -27,7 +28,7 @@ else
     addTips(h.hi, 'Time', tStr(res, res.t(jj)), 'GNSS speed (km/h)', res.vG(jj) * 3.6, 'Lap', res.lapOf(jj));
     h.cb.Visible = 'on';
     lim = [pctile(res.vG(jj) * 3.6, 1), pctile(res.vG(jj) * 3.6, 99)];      % so a GNSS speed spike doesn't wash the colours out
-    if diff(lim) > 0, clim(ax, lim); else, clim(ax, 'auto'); end
+    if keepView, elseif diff(lim) > 0, clim(ax, lim); else, clim(ax, 'auto'); end
     box = [res.posX(jj), res.posY(jj)];
     h.grey.Color = [0.4 0.4 0.4];                        % dimmed, so the selected runs stand out
     xe = box(:, 1);  xe([false; pathBreaks(box(:, 1), box(:, 2), res.t(jj))]) = NaN;    % outline broken between runs, at gaps and at jumps
@@ -40,7 +41,7 @@ else
     if nargin > 5 && ~isempty(ttl0), ttl = ttl0; end
 end
 if ~isempty(h.lineTxt), ttl = {ttl, h.lineTxt}; end
-if ~isempty(box)
+if ~isempty(box) && ~keepView
     % 1st-99th percentile, so a few stray fixes far away don't shrink the track
     lo = [pctile(box(:, 1), 1), pctile(box(:, 2), 1)];  hi = [pctile(box(:, 1), 99), pctile(box(:, 2), 99)];
     if ~isempty(res.lapLineXY), lo = min([lo; res.lapLineXY]);  hi = max([hi; res.lapLineXY]); end
