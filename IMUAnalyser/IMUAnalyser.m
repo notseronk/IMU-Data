@@ -592,11 +592,20 @@ end
             end
         end
         if isempty(S.ds), return; end
+        P = getSettings();
+        bad = settingsProblems(P);
+        if ~isempty(bad)
+            [~, at] = ismember(bad(:, 1), SETTINGS(:, 1));
+            showSettings();
+            uialert(setFig, sprintf('Not analysed. Please correct:\n\n%s', ...
+                strjoin(strcat('"', SETTINGS(at, 2), '"', {' '}, bad(:, 2)), newline)), 'Check the settings');
+            return;
+        end
         reanalysis = ~isempty(S.res);
         dlg = uiprogressdlg(fig, 'Title', 'Analysing', 'Message', 'Reading channels...');
         cleanup = onCleanup(@() close(dlg));
         M = mapTable.Data;
-        S.P = getSettings();
+        S.P = P;
         % The slow half (reading channels, levelling, roll/pitch filter) gives
         % the same answer for the same log, mapping and settings: use the
         % local cache if it has it (see prepCacheLoad).
