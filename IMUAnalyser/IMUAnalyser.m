@@ -556,7 +556,24 @@ end
         if ~isempty(ed.tool), endTool(''); end
         S.sel = zeros(1, 0);  S.selGroup = '';  S.view = [];  ed.xl = [];  ed.lineStep = 0;  ed.mapView = [];
         S.handKey = zeros(1, 0);  S.handVal = zeros(1, 0);
+        clearScreen();
         setDirty(false);
+    end
+
+    function clearScreen()
+        % Take the previous log off every tab, so that nothing of it is left
+        % under the new file's name if the new one can't be analysed
+        S.stale = [];  ed.h = [];  ed.mapH = [];  ed.mapRaw = [];  ed.mapFit = [];  ed.mapStale = false;
+        set([exportBtn popBtn saveBtn saveAsBtn], 'Enable', 'off');
+        statusLbl.Text = 'Not analysed yet.';
+        showSelected();  setEditorButtons();
+        if isempty(tree.Children), return; end           % nothing on screen
+        delete(tree.Children);
+        for ax = [axTl axMap axTrack axGR axApex axLaps axGG axRoll], resetAx(ax); end
+        lapTable.Data = [];  cornTable.Data = [];  cfCount.Text = '';
+        for k = 1:numel(plotTabs)
+            delete(plotTabs(k).h.panel.Children);  setappdata(plotTabs(k).h.panel, 'plotXY', []);
+        end
     end
 
     function onAnalyse()
@@ -1018,8 +1035,9 @@ end
         % the role's naming schemes.
         CG = ds.ChannelGroups;
         groupNums = CG{:, 1};
-        groupText = string(CG{:, 2}) + " " + string(CG{:, 3});
-        S.groupList = cellstr(compose("%3d  %s", groupNums, string(CG{:, 3})));
+        names = fillmissing(string(CG{:, 3}), 'constant', "(no name)");
+        groupText = fillmissing(string(CG{:, 2}), 'constant', "") + " " + names;
+        S.groupList = cellstr(compose("%3d  %s", groupNums, names));
         M = initialMapData();
         for k = 1:size(ROLES, 1)
             idPattern = sprintf('0x0*%X(?![0-9A-Fa-f])', ROLES{k, 2});   % the ID, not a longer hex number
