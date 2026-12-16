@@ -482,6 +482,8 @@ restoreTabs(tabsFromJson(getpref('IMUAnalyser', 'tabs', '{}')));
 showTab(tabRuns);
 
 % ---- start ----------------------------------------------------------------
+% lets IMUAnalyserTest read the analysis out of the window
+setappdata(fig, 'getAnalysis', @getAnalysis);
 if nargin >= 1 && ~isempty(mf4File)
     loadFile(char(mf4File));
 end
@@ -498,6 +500,11 @@ end
         figure(fig);
         if isequal(f, 0), return; end
         loadFile(fullfile(p, f));
+    end
+
+    function A = getAnalysis()
+        % The current analysis, for IMUAnalyserTest
+        A = struct('res', S.res, 'prep', S.prep, 'P', S.P);
     end
 
     function loadFile(f)
