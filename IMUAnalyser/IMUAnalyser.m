@@ -1475,6 +1475,18 @@ end
     function onDeleteRuns()
         r = S.sel;
         if isempty(r), edMsg.Text = 'Select the runs to delete in the tree.';  return; end
+        everyRun = numel(r) == size(S.seg.runs, 1);
+        if everyRun
+            ok = uiconfirm(fig, ['Delete every run? The app needs at least one, so this starts again with one run per ', ...
+                'logged stretch. Your run names and edits are lost.'], 'Delete every run', ...
+                'Options', {'Delete and start again', 'Cancel'}, 'DefaultOption', 2, 'CancelOption', 2);
+            if strcmp(ok, 'Cancel'), return; end
+            S.seg.runs = zeros(0, 2);  S.seg.runName = cell(0, 1);  S.seg.group = cell(0, 1);  S.seg.manual = false;
+            S.sel = zeros(1, 0);  S.selGroup = '';
+            commitEdit(false);
+            edMsg.Text = sprintf('Started again: %d run(s), one per logged stretch.', numel(S.res.runName));
+            return;
+        end
         if numel(r) > 1
             ok = uiconfirm(fig, sprintf('Delete %d runs? Their time will count as parked.', numel(r)), 'Delete runs', ...
                 'Options', {'Delete', 'Cancel'}, 'DefaultOption', 2, 'CancelOption', 2);
