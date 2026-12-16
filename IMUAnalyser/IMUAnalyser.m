@@ -222,7 +222,7 @@ uilabel(sg, 'Text', 'Changes take effect when you press Analyse.', 'FontColor', 
 % drawTabBar) covers them: it shares the top row with the tab group.
 right = uigridlayout(main, [2 1]);  right.Layout.Column = 3;
 right.RowHeight = {30, '1x'};  right.RowSpacing = 0;  right.Padding = [0 0 0 0];
-tabs = uitabgroup(right);  tabs.Layout.Row = [1 2];
+tabs = uitabgroup(right, 'AutoResizeChildren', 'off');  tabs.Layout.Row = [1 2];
 tabBar = uigridlayout(right, [1 1], 'Scrollable', 'on');  tabBar.Layout.Row = 1;
 tabBar.Padding = [0 2 0 0];  tabBar.ColumnSpacing = 0;
 bar = struct('tabs', [], 'btn', gobjects(0), 'x', gobjects(0), 'on', []);
@@ -476,6 +476,7 @@ fig.WindowScrollWheelFcn  = @onScroll;
 fig.WindowKeyPressFcn     = @onKey;
 fig.CloseRequestFcn       = @(~, ~) onClose();
 tabs.SelectionChangedFcn  = @(~, ~) onTabChanged();
+tabs.SizeChangedFcn       = @(~, ~) fitTabBar();
 setHint();
 for iView = 1:size(VIEWS, 1), VIEWS{iView, 2}.Parent = []; end     % all closed, then reopen the last-used tabs
 restoreTabs(tabsFromJson(getpref('IMUAnalyser', 'tabs', '{}')));
@@ -2475,7 +2476,6 @@ end
         if numel(bar.tabs) ~= n || ~all(bar.tabs == kids)
             delete(tabBar.Children);
             bar.tabs = kids;  bar.btn = gobjects(1, n);  bar.x = gobjects(1, n);  bar.on = NaN(1, n);
-            tabBar.ColumnWidth = repmat({'fit', 26, 5}, 1, n);       % name, close, gap
             for q = 1:n
                 tb = kids(q);  fixed = q <= 3;                       % "+", Overview & runs, Log
                 b = uibutton(tabBar, 'Text', tb.Title, 'ButtonPushedFcn', @(~, ~) onBarClicked(tb));
@@ -2498,6 +2498,35 @@ end
             if on, look = {'BackgroundColor', [0.16 0.42 0.72], 'FontColor', [1 1 1]}; end
             set(bar.btn(q), 'Text', kids(q).Title, look{:});
             if q > 3, set(bar.x(q), look{:}); end
+        end
+        fitTabBar();
+    end
+
+    function fitTabBar()
+        % Widths of the tab buttons: name, close button, gap. If they don't
+        % all fit, the long names are cut short (the tooltip has them in full)
+        % and only the tab you are on keeps its close button, so there is
+        % never a scroll bar over the names. Right-click still closes any tab.
+        n = numel(bar.btn);
+        if n == 0 || ~all(isvalid(bar.btn)), return; end
+        W = repmat({'fit', 26, 5}, 1, n);
+        full = arrayfun(@(b) 6.4 * numel(b.Text) + 16, bar.btn);      % about the width of each name
+        room = getpixelposition(tabs);  room = room(3) - 5 * n - 4;
+        on = bar.on == 1;
+        crowded = sum(full) + 26 * (n - 3) > room;
+        if crowded
+            room = room - full(on) - 26;  w = full(~on);
+            lim = max(full);
+            while sum(min(w, lim)) > room && lim > 26, lim = lim - 1; end
+            w = min(full, lim);  w(on) = full(on);
+            W(1:3:end) = num2cell(w);
+            W(2:3:end) = num2cell(26 * on);
+            W(5) = {0};  W(8) = {0};                                   % no close button here
+        end
+        if ~isequal(tabBar.ColumnWidth, W), tabBar.ColumnWidth = W; end
+        for q = 4:n
+            tip = '';  if crowded, tip = bar.btn(q).Text; end
+            if ~strcmp(bar.btn(q).Tooltip, tip), bar.btn(q).Tooltip = tip; end
         end
     end
 
