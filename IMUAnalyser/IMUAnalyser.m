@@ -568,7 +568,10 @@ end
         if ~isempty(ed.tool), endTool(''); end
         S.sel = zeros(1, 0);  S.selGroup = '';  S.view = [];  ed.xl = [];  ed.lineStep = 0;  ed.mapView = [];
         S.handKey = zeros(1, 0);  S.handVal = zeros(1, 0);
-        for k = 1:numel(plotTabs), plotTabs(k).cfg.runs = zeros(0, 2);  plotTabs(k).view = []; end
+        for k = 1:numel(plotTabs)
+            plotTabs(k).cfg.runs = zeros(0, 2);  plotTabs(k).view = [];
+            if isnumeric(plotTabs(k).cfg.lap), plotTabs(k).cfg.lap = 'all'; end
+        end
         clearScreen();
         setDirty(false);
     end
@@ -1203,15 +1206,8 @@ end
         r = runDrop.Value;
         if ~isnumeric(r) || r == 0, return; end
         res = S.view;
-        rows = find(res.laps(:, LAP.run) == r);
-        items = {'Whole run'};  data = {0};
-        for q = rows(:)'
-            flag = '';  if ~res.lapValid(q), flag = '  (mis-cut)'; end
-            if res.laps(q, LAP.num) == res.bestLap(r), flag = '  (best)'; end
-            items{end + 1} = sprintf('Lap %d - %.1f s%s', res.laps(q, LAP.num), res.laps(q, LAP.time), flag); %#ok<AGROW>
-            data{end + 1} = res.laps(q, LAP.num); %#ok<AGROW>
-        end
-        lapDrop.Items = items;  lapDrop.ItemsData = data;  lapDrop.Value = 0;
+        [items, data] = lapItems(res, r);
+        lapDrop.Items = [{'Whole run'}, items];  lapDrop.ItemsData = [{0}, data];  lapDrop.Value = 0;
         drawTrack();
     end
 
@@ -2567,8 +2563,8 @@ end
         tb = uitab(tabs, 'Title', cfg.title);
         addTabMenu(tb);
         g1 = uigridlayout(tb, [1 2]);  g1.ColumnWidth = {250, '1x'};
-        c = uigridlayout(g1, [8 2]);  c.Padding = [0 0 0 0];  c.RowSpacing = 5;
-        c.ColumnWidth = {48, '1x'};  c.RowHeight = {24, 24, 24, 20, '1x', 24, 24, 26};
+        c = uigridlayout(g1, [9 2]);  c.Padding = [0 0 0 0];  c.RowSpacing = 5;
+        c.ColumnWidth = {48, '1x'};  c.RowHeight = {24, 24, 24, 24, 20, '1x', 24, 24, 26};
         edited = @(~, ~) onPlotEdit(tb);
         h = struct();
         uilabel(c, 'Text', 'Name:');
@@ -2577,6 +2573,9 @@ end
         h.run = uidropdown(c, 'Items', {'-'}, 'ItemsData', {-1}, 'ValueChangedFcn', @(~, ~) onPlotRun(tb), ...
             'Tooltip', ['The run this plot shows. It stays the same whatever is selected in the session tree, ', ...
             'unless you pick "Follow the session tree".']);
+        uilabel(c, 'Text', 'Lap:');
+        h.lap = uidropdown(c, 'Items', {'Whole run'}, 'ItemsData', {0}, 'ValueChangedFcn', @(~, ~) onPlotLap(tb), ...
+            'Tooltip', 'Show the whole run, or only one of its laps (time and distance then count from the start of the lap)');
         uilabel(c, 'Text', 'X axis:');
         h.x = uidropdown(c, 'ValueChangedFcn', edited);
         lb = uilabel(c, 'Text', 'Y axis: tick one or more channels');  lb.Layout.Column = [1 2];
@@ -2617,6 +2616,17 @@ end
                 now = -2;  items = [{[strjoin(V.runName(r), ' + ') ' (overlaid)']}, items];  vals = [{-2}, vals];
             end
             h.run.Items = items;  h.run.ItemsData = vals;  h.run.Value = now;
+            % lap dropdown: a lap number, 0 = whole run, -1 = best lap
+            if isscalar(r)
+                [items, vals] = lapItems(V, r);
+                best = 'Best lap (none in this run)';  if V.bestLap(r) > 0, best = sprintf('Best lap (lap %d)', V.bestLap(r)); end
+                items = [{'Whole run', best}, items];  vals = [{0, -1}, vals];
+            else
+                items = {'Whole runs', 'Best lap of each run'};  vals = {0, -1};
+            end
+            now = plotLaps(k, r);  now = now(1);
+            if strcmp(cfg.lap, 'best'), now = -1; end
+            h.lap.Items = items;  h.lap.ItemsData = vals;  h.lap.Value = now;
         end
         [xi, xk, yi, yk] = plotTabItems(V);
         if ~ismember(cfg.x, xk)                                % saved channel this log doesn't have
@@ -2652,6 +2662,34 @@ end
         r = sel(1);
     end
 
+    function n = plotLaps(k, r)
+        % The lap of each run r that plot tab k shows (0 = the whole run). A
+        % chosen lap is found again by time, so it survives a crop.
+        res = S.res;  n = zeros(1, numel(r));  want = plotTabs(k).cfg.lap;
+        if strcmp(want, 'best'), n(:) = res.bestLap(r);  return; end
+        if ~isnumeric(want) || ~isscalar(r), return; end
+        L = res.laps(res.laps(:, LAP.run) == r, :);
+        if isempty(L), return; end
+        a = reshape(res.t(L(:, LAP.startIdx)), [], 1);  b = reshape(res.t(L(:, LAP.endIdx)), [], 1);
+        [both, m] = max(min(b, want(2)) - max(a, want(1)));
+        if both > 0.5 * diff(want), n = L(m, LAP.num); end
+    end
+
+    function onPlotLap(tb)
+        % A lap chosen in a plot tab's Lap dropdown
+        k = findPlotTab(tb);  v = plotTabs(k).h.lap.Value;  res = S.res;
+        if isempty(res), return; end
+        if v == 0, plotTabs(k).cfg.lap = 'all';
+        elseif v == -1, plotTabs(k).cfg.lap = 'best';
+        else
+            q = find(res.laps(:, LAP.run) == plotRuns(k) & res.laps(:, LAP.num) == v, 1);
+            plotTabs(k).cfg.lap = reshape(res.t(res.laps(q, [LAP.startIdx LAP.endIdx])), 1, 2);
+        end
+        setDirty(true);
+        rememberTabs();
+        drawPlotTab(k);
+    end
+
     function keepPlotRuns(k)
         % Write down the runs plot tab k shows, so it goes on showing them
         if plotTabs(k).cfg.follow, return; end
@@ -2664,6 +2702,7 @@ end
         k = findPlotTab(tb);  v = plotTabs(k).h.run.Value;  res = S.res;
         if isempty(res) || v == -1 || v == -2, return; end
         plotTabs(k).cfg.follow = v == -3;
+        if isnumeric(plotTabs(k).cfg.lap), plotTabs(k).cfg.lap = 'all'; end      % that lap was of the old run
         if v == 0, v = S.sel;  if isempty(v), v = 1:numel(res.runName); end, end
         if ~plotTabs(k).cfg.follow
             plotTabs(k).cfg.runs = [reshape(res.t(res.runStart(v)), [], 1), reshape(res.t(res.runEnd(v)), [], 1)];
@@ -2675,21 +2714,21 @@ end
 
     function tf = plotIsCurrent(k)
         % Does plot tab k already show its runs, as analysed now?
-        p = plotTabs(k);
-        tf = ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && isequal(p.view.key, {p.cfg.x, plotRuns(k), S.resVer});
+        p = plotTabs(k);  r = plotRuns(k);
+        tf = ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && isequal(p.view.key, {p.cfg.x, r, plotLaps(k, r), S.resVer});
     end
 
     function drawPlotTab(k)
         if isempty(k) || isempty(S.view), return; end
         keepPlotRuns(k);
-        p = plotTabs(k);  r = plotRuns(k);
-        % changing the channels or layout keeps the x zoom; a new run or x
-        % axis starts from the full range
-        key = {p.cfg.x, r, S.resVer};  xl = [];
+        p = plotTabs(k);  r = plotRuns(k);  n = plotLaps(k, r);
+        % changing the channels or layout keeps the x zoom; a new run,
+        % lap or x axis starts from the full range
+        key = {p.cfg.x, r, n, S.resVer};  xl = [];
         if ~isempty(p.view) && isequal(p.view.key, key) && all(isvalid(p.axs)) && ~isequal(p.axs(1).XLim, p.view.full)
             xl = p.axs(1).XLim;
         end
-        [p.tl, p.axs] = plotXY(p.h.panel, S.res, r, p.cfg);
+        [p.tl, p.axs] = plotXY(p.h.panel, S.res, r, p.cfg, n);
         p.view = struct('key', {key}, 'full', p.axs(1).XLim);
         if ~isempty(xl), xlim(p.axs(1), xl); end
         plotTabs(k) = p;
@@ -2895,6 +2934,7 @@ end
         list = openTabs();
         for q = 1:numel(list)                           % run times mean nothing in another log
             if isfield(list{q}, 'runs'), list{q}.runs = zeros(0, 2); end
+            if isfield(list{q}, 'lap') && isnumeric(list{q}.lap), list{q}.lap = 'all'; end
         end
         setpref('IMUAnalyser', 'tabs', jsonencode(struct('tabs', {list})));
     end
@@ -2934,8 +2974,8 @@ end
             plotTrack(ax, S.view, r, lapDrop.Value, colDrop.Value);
             showTurnMarkers(ax, turnChk.Value);
         elseif ~isempty(findPlotTab(sel))
-            p = plotTabs(findPlotTab(sel));
-            plotXY(figure('Name', [p.cfg.title ' - ' base]), S.res, plotRuns(findPlotTab(sel)), p.cfg);
+            k = findPlotTab(sel);  p = plotTabs(k);  r = plotRuns(k);
+            plotXY(figure('Name', [p.cfg.title ' - ' base]), S.res, r, p.cfg, plotLaps(k, r));
         else
             uialert(fig, 'Pick a tab with a plot (any tab except Corners and Log).', ...
                 'No plot on this tab', 'Icon', 'info');

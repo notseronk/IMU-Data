@@ -9,10 +9,12 @@ function cfg = plotTabCfg(c)
 %           renamed, cropped or renumbered run is still found; empty = not
 %           chosen yet
 %   follow  true = shows whatever is selected in the session tree instead
+%   lap     'all' = the whole run, 'best' = its best lap, or one lap as
+%           [start end] (logger time, s)
 % plotTabCfg()  = a new plot; plotTabCfg(c) = c with anything missing or
 % unknown (e.g. a hand-edited file) replaced by the default.
 cfg = struct('title', 'Plot', 'x', 'tRunS', 'y', {{'gnss', 'lat'}}, 'layout', 'one', 'style', 'auto', ...
-    'runs', zeros(0, 2), 'follow', false);
+    'runs', zeros(0, 2), 'follow', false, 'lap', 'all');
 if nargin < 1 || ~isstruct(c), return; end
 [~, xKeys, ~, yKeys] = plotTabItems([]);
 if isfield(c, 'title') && ~isempty(c.title), cfg.title = char(c.title); end
@@ -26,4 +28,9 @@ if isfield(c, 'runs') && isnumeric(c.runs) && mod(numel(c.runs), 2) == 0 && ~ise
     if numel(c.runs) == 2, cfg.runs = reshape(c.runs, 1, 2); else, cfg.runs = c.runs; end     % JSON turns one row into a column
 end
 if isfield(c, 'follow') && isscalar(c.follow), cfg.follow = isequal(logical(c.follow), true); end
+if isfield(c, 'lap')
+    if isnumeric(c.lap) && numel(c.lap) == 2, cfg.lap = reshape(c.lap, 1, 2);
+    elseif isequal(c.lap, 'best'), cfg.lap = 'best';
+    end
+end
 end

@@ -1,11 +1,19 @@
-function [tl, axs] = plotXY(parent, res, r, cfg)
+function [tl, axs] = plotXY(parent, res, r, cfg, laps)
 % A plot tab: the channels cfg.y against cfg.x (see plotTabCfg) for run r
 % (several run numbers = overlaid, 0 = all runs). Drawn in parent (a panel or figure), which
 % is cleared first, unless it already shows one run with the same choices:
 % then only the data is changed, which is much quicker. One plot has a y axis per unit (left and right); with
 % more than two units, or cfg.layout = 'stack', each unit gets its own panel
 % with the x axes linked. Returns the layout and its axes.
+% laps = the lap number to show of each run in r (0 or omitted = whole run).
+% Time/distance into run then becomes into lap; of several runs, those
+% without a lap to show are left out.
 runs = r(:)';  if isequal(r, 0), runs = 1:numel(res.runName); end
+if nargin < 5, laps = zeros(size(runs)); end
+if any(laps > 0)
+    runs = runs(laps > 0);  laps = laps(laps > 0);
+    cfg.x = regexprep(cfg.x, {'^tRunS$', '^dRun$'}, {'tLap', 'dLap'});
+end
 [~, ~, yItems, yKeys] = plotTabItems(res);
 y = cfg.y(ismember(cfg.y, yKeys));                % only what this log has
 msg = '';
@@ -25,6 +33,10 @@ if ~isempty(msg)
 end
 
 nY = numel(y);  nR = numel(runs);
+runTxt = reshape(res.runName(runs), 1, []);            % run names, with the lap if one is shown
+if any(laps > 0)
+    for q = 1:nR, runTxt{q} = sprintf('%s lap %d', runTxt{q}, laps(q)); end
+end
 name = cell(1, nY);  lbl = cell(1, nY);  unit = cell(1, nY);
 for k = 1:nY
     name{k} = yItems{strcmp(yKeys, y{k})};
@@ -59,6 +71,9 @@ step = max(10, ceil(sum(res.runEnd(runs) - res.runStart(runs) + 1) / 60000));   
 for q = 1:nR
     rr = runs(q);
     jj = (res.runStart(rr):step:res.runEnd(rr))';
+    if laps(q) > 0                                     % one lap: every sample
+        jj = (res.runStart(rr):res.runEnd(rr))';  jj = jj(res.lapOf(jj) == laps(q));
+    end
     [x, xl] = channelValues(res, cfg.x, jj, rr);
     % gaps: leave a NaN row where the logger was off or a new lap starts
     cut = diff(res.t(jj)) > 1 + step / res.fs;
@@ -98,7 +113,7 @@ for u = 1:nU * ~reuse
     txt = common.(regexprep(units{u}, '\W', ''));  if isscalar(in), txt = lbl{in}; end
     if stacked
         ylabel(axs(u), txt);
-        addLegend(axs(u), hs(in, :), name(in), res.runName(runs));
+        addLegend(axs(u), hs(in, :), name(in), runTxt);
     else
         if nU == 2
             sides = {'left', 'right'};  yyaxis(axs(1), sides{u});
@@ -110,7 +125,7 @@ for u = 1:nU * ~reuse
 end
 if ~stacked && ~reuse
     if nU == 2, yyaxis(axs(1), 'left'); end
-    addLegend(axs(1), hs, name, res.runName(runs));
+    addLegend(axs(1), hs, name, runTxt);
 end
 
 % lap cuts (dashed; grey = mis-cut) when one run is drawn along its length
@@ -142,7 +157,8 @@ if overTime && hi > 0, set(axs, 'XLim', [0 hi]);
 elseif nP > 1 && hi > lo, set(axs, 'XLim', [lo hi] + [-0.03 0.03] * (hi - lo));
 end
 if nP > 1 && ~reuse, setappdata(axs(1), 'linkX', linkprop(axs, 'XLim')); end      % kept with the axes, or the link is lost
-ttl = res.runName{runs(1)};  if nR > 1, ttl = sprintf('%d runs', nR); end
+ttl = runTxt{1};
+if nR > 1, ttl = sprintf('%d runs', nR);  if any(laps > 0), ttl = sprintf('one lap of %d runs', nR); end, end
 title(axs(1), sprintf('%s - %s', cfg.title, ttl), 'FontWeight', 'normal', 'Interpreter', 'none');
 setappdata(parent, 'plotXY', struct('sig', {sig}, 'tl', tl, 'axs', axs, 'hs', hs, 'cuts', {cuts}));
 end
