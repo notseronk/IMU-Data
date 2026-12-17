@@ -12,7 +12,7 @@ msg = '';
 if isempty(runs) || any(runs < 1 | runs > numel(res.runName)), msg = 'No runs selected';
 elseif isempty(cfg.y), msg = 'Tick one or more channels on the left';
 elseif isempty(y),     msg = 'This log has no data for the ticked channels';
-elseif ismember(cfg.x, {'inv', 'slip', 'roll', 'pitch'}) && ~ismember(cfg.x, yKeys)
+elseif ismember(cfg.x, {'inv', 'slip', 'roll', 'pitch', 'thr', 'brk', 'str'}) && ~ismember(cfg.x, yKeys)
     msg = 'This log has no data for the x axis channel';
 elseif ismember(cfg.x, {'tLap', 'dLap'}) && ~any(ismember(res.laps(:, 1), runs))
     msg = 'No laps here: pick a run with laps, or time/distance into run';
@@ -92,7 +92,7 @@ for q = 1:nR
 end
 
 % y labels, legends
-common = struct('kmh', 'Speed (km/h)', 'g', 'g', 'm', 'Radius (m)', 'degs', 'Yaw rate (deg/s)', 'deg', 'Angle (deg)', 'lap', 'Lap');
+common = struct('kmh', 'Speed (km/h)', 'g', 'g', 'm', 'Radius (m)', 'degs', 'Yaw rate (deg/s)', 'deg', 'Angle (deg)', 'lap', 'Lap', 'pct', 'Pedals, steering (%)');
 for u = 1:nU * ~reuse
     in = find(strcmp(unit, units{u}));
     txt = common.(regexprep(units{u}, '\W', ''));  if isscalar(in), txt = lbl{in}; end

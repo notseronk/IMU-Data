@@ -10,10 +10,12 @@ switch key
     case {'lapNo', 'tRun'}, cmap = parula(256);
 end
 f = c(isfinite(c));
-if ismember(key, {'lat', 'lon', 'slip', 'yaw', 'roll', 'pitch'})
+if ismember(key, {'lat', 'lon', 'slip', 'yaw', 'roll', 'pitch', 'str'})
     cmap = [linspace(0.17, 1, 128)', linspace(0.45, 1, 128)', linspace(0.82, 1, 128)'; ...
         linspace(1, 0.84, 128)', linspace(1, 0.2, 128)', linspace(1, 0.15, 128)'];
     m = max([pctile(abs(f), 98), eps]);  lim = [-m m];
+elseif ismember(key, {'thr', 'brk'})                             % from 0, so released pedals are always the same colour
+    lim = [0, max([pctile(f, 98), 5])];
 elseif isempty(lim)
     if isempty(f), lim = [0 1];
     else, lim = [pctile(f, 2), pctile(f, 98)];  if diff(lim) <= 0, lim = lim + [-0.5 0.5]; end

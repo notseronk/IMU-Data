@@ -45,7 +45,7 @@ resize panels.
 
 | Tab | Shows |
 |---|---|
-| Track map | Any run, whole (GNSS position, default) or one of its laps (wheel speed + gyro heading). **Colour by** picks what the colour shows: lateral g (absolute or signed), long g, combined g, speed (analysis, GNSS, inverter), wheel slip (inverter − GNSS), corner radius, yaw rate, roll, pitch, lap number or time into run. Every apex dotted, named corners labelled (median radius · speed) |
+| Track map | Any run, whole (GNSS position, default) or one of its laps (wheel speed + gyro heading). **Colour by** picks what the colour shows: lateral g (absolute or signed), long g, combined g, speed (analysis, GNSS, inverter), wheel slip (inverter − GNSS), corner radius, yaw rate, roll, pitch, throttle, brake, steering, lap number or time into run. Every apex dotted, named corners labelled (median radius · speed) |
 | Lat g vs radius | Cornering samples + 95th-percentile grip envelope |
 | Apex speed | Speed at each corner's tightest point vs radius; hairpins highlighted |
 | g-g & roll | Braking vs cornering g; body roll vs lateral g (roll gradient). **Compare selected runs** (default) gives each selected run its own colour and 95th-percentile outline, with its brake / accel / lateral limits in the legend; **All selected runs combined** draws them as one cloud. Selecting groups in the tree compares each group as one item (e.g. Skidpad 12psi vs 10psi, each with its LH + RH runs together); selecting a single group compares its runs. The roll plot follows the same choice: each run gets its own colour and fitted roll gradient in the legend; a run that corners only one way (e.g. a skidpad) is fitted through the roll zero from the whole log and drawn dashed. **Outlines only** hides the dots on both plots |
@@ -65,7 +65,8 @@ Click any plot point for a data tip with its details (run, lap, time, g, speed�
 
 ## How the data is processed
 1. **Read** only GNSS speed + UTC (0xD2/0xD3), accel (0xD4), gyro (0xD5), motor RPM
-   (0x1B0/0x1B1). Remove drop-outs and duplicate timestamps; interpolate everything
+   (0x1B0/0x1B1), plus, if logged, throttle, brake and steering (0x1B9; plots only, no
+   result uses them: 0-100 % pedals, steering in % of full lock, + = right). Remove drop-outs and duplicate timestamps; interpolate everything
    onto the 100 Hz accelerometer timebase. Auto-detect units (accel m/s² or g,
    GNSS speed mm/s or m/s; gyro must be °/s).
 2. **Clean GNSS speed:** samples > 4 m/s from a 4 s median are replaced; 0.5 s median filter.

@@ -1,7 +1,7 @@
 function [c, lbl, unit] = channelValues(res, key, jj, r)
 % One channel of run r at samples jj, with its axis label and unit. Used by
 % the track map colours and the plot tabs: add a channel here and in
-% trackColourItems and both can show it. The last five keys are only used
+% trackColourItems and both can show it. The last keys are only used
 % as x axes (see plotTabItems).
 switch key
     case 'lat',    c = res.latG(jj);                         lbl = 'Lateral g (+ = left turn)';                unit = 'g';
@@ -16,6 +16,9 @@ switch key
     case 'yaw',    c = res.yaw(jj);                          lbl = 'Yaw rate (deg/s, + = left)';               unit = 'deg/s';
     case 'roll',   c = res.roll(jj);                         lbl = 'Roll (deg, + = rolled right)';             unit = 'deg';
     case 'pitch',  c = res.pitch(jj);                        lbl = 'Pitch (deg)';                              unit = 'deg';
+    case 'thr',    c = res.throttle(jj);                     lbl = 'Throttle (%)';                             unit = 'pct';
+    case 'brk',    c = res.brake(jj);                        lbl = 'Brake (%)';                                unit = 'pct';
+    case 'str',    c = res.steering(jj);                     lbl = 'Steering (% of full lock, + = right)';     unit = 'pct';
     case 'lapNo',  c = res.lapOf(jj);  c(c == 0) = NaN;      lbl = 'Lap number (gaps = not on a lap)';         unit = 'lap';
     case 'tRun',   c = (res.t(jj) - res.t(res.runStart(r))) / 60;  lbl = 'Time into run (min)';                unit = 'min';
     case 'tRunS',  c = res.t(jj) - res.t(res.runStart(r));   lbl = 'Time since run start (s)';                 unit = 's';

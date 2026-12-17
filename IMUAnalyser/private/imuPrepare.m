@@ -7,7 +7,8 @@ function prep = imuPrepare(sig, P)
 %                  spd = GNSS ground speed, utc = [h m s], acc = [x y z],
 %                  gyr = [x y z] deg/s, invL / invR = motor speed (rpm).
 %                  pos = [latitude longitude] (deg).
-%                  utc, invL, invR and pos may be empty.
+%                  drv = [throttle brake steering] (%).
+%                  utc, invL, invR, pos and drv may be empty.
 %   P              settings struct (keys from SETTINGS, plus P.speedSource
 %                  'wheel'/'gnss' and P.attitude 'corr'/'static')
 % Output: per-sample signals (see the list at the end of imuSegment) plus
@@ -44,8 +45,12 @@ R = cornerRadius(v, yawS, P);
 % GNSS position (for the map and the lap line)
 [pos, msg]                   = gnssPosition(sig, t);               notes = [notes, msg];
 
+% throttle, brake, steering (for the plots)
+[thr, brk, str, msg]         = driverInputs(sig, t);               notes = [notes, msg];
+
 prep = struct('t', t, 'v', v, 'vG', vGnss, 'vInv', vInv, 'yaw', yaw, 'yawS', yawS, 'latG', latG, 'R', R, ...
     'lonG', att.lonG, 'roll', att.roll, 'pitch', att.pitch, 'latGraw', att.latGstatic, 'attTxt', att.txt, ...
     'clockOff', clockOff, 'clockOK', clockOK, 'fs', fs, 'posX', pos.x, 'posY', pos.y, 'posOrigin', pos.origin, ...
+    'throttle', thr, 'brake', brk, 'steering', str, ...
     'log', {notes(:)});
 end

@@ -80,9 +80,10 @@ ROLES = {
     'Inverter left',  hex2dec('1B0'), 'speed_rpm | Left Speed',                                                  false
     'Inverter right', hex2dec('1B1'), 'speed_rpm | Right Speed',                                                 false
     'GNSS position',  hex2dec('D1'),  'latitude, longitude | Latitude, Longitude',                               false
+    'Driver inputs',  hex2dec('1B9'), 'app, brake, steering | APP, Brake, Steering',                               false
     };
 % Field name each role is stored under in "sig" (same order as ROLES)
-ROLE_FIELDS = {'spd', 'utc', 'acc', 'gyr', 'invL', 'invR', 'pos'};
+ROLE_FIELDS = {'spd', 'utc', 'acc', 'gyr', 'invL', 'invR', 'pos', 'drv'};
 
 % Settings shown in the editable Settings table. The key is the field name
 % used in the analysis (P.<key>).
@@ -442,6 +443,7 @@ PLOTS = {
     'Speed vs time',           'GNSS and inverter speed',                                   struct('x', 'tRunS', 'y', {{'gnss', 'inv'}})
     'Speed and lateral g',     'Both against time, with a y axis each',                     struct('x', 'tRunS', 'y', {{'speed', 'lat'}})
     'Laps overlaid',           'Speed against distance into the lap, every lap of a run',   struct('x', 'dLap', 'y', {{'speed'}})
+    'Driver inputs',           'Throttle, brake and steering with speed',                   struct('x', 'tRunS', 'y', {{'speed', 'thr', 'brk', 'str'}}, 'layout', 'stack')
     'Wheel slip',              'Inverter minus GNSS speed (GNSS lags, so expect false spikes when speed changes fast)', struct('x', 'tRunS', 'y', {{'slip'}})
     'Long g vs speed',         'Acceleration and braking at each speed',                    struct('x', 'speed', 'y', {{'lon'}})
     };
@@ -599,6 +601,8 @@ end
             catch err
                 uialert(fig, sprintf('Could not open %s:\n%s', S.file, err.message), 'Open failed');  return;
             end
+            new = strcmp(mapTable.Data(:, 5), '-');         % channels the app didn't read when the session was saved
+            if any(new), M = detectGroups(S.ds);  mapTable.Data(new, :) = M(new, :); end
         end
         if isempty(S.ds), return; end
         P = getSettings();
@@ -805,7 +809,15 @@ end
         S.prep = X.prep;  S.P = X.P;  S.seg = X.seg;  S.groupList = X.groupList;  S.res = [];
         [~, nm, ext] = fileparts(f);
         S.splitNote = sprintf('Opened session %s (saved %s)', [nm ext], X.saved);
-        setTable.Data = X.settingsTable;  mapTable.Data = X.mapping;
+        % channels and settings added to the app since it was saved: not read
+        % yet (see onAnalyse), and the default value
+        M = initialMapData();  [had, at] = ismember(M(:, 1), X.mapping(:, 1));
+        M(had, :) = X.mapping(at(had), :);  mapTable.Data = M;
+        T = setTable.Data;  T(:, 2) = SETTINGS(:, 3);  [had, at] = ismember(T(:, 1), X.settingsTable(:, 1));
+        T(had, :) = X.settingsTable(at(had), :);  setTable.Data = T;
+        for q = 1:size(SETTINGS, 1)
+            if ~isfield(S.P, SETTINGS{q, 1}), S.P.(SETTINGS{q, 1}) = SETTINGS{q, 3}; end
+        end
         speedDrop.Value = X.speedSource;  attDrop.Value = X.attitude;
         resetForNewFile();
         S.selGroup = X.selGroup;  ed.mapView = X.mapView;

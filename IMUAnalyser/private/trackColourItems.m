@@ -13,6 +13,9 @@ L = {
     'yaw',     'Yaw rate'
     'roll',    'Roll angle'
     'pitch',   'Pitch angle'
+    'thr',     'Throttle'
+    'brk',     'Brake'
+    'str',     'Steering (right + / left -)'
     'lapNo',   'Lap number'
     'tRun',    'Time into run'
     };
@@ -20,5 +23,8 @@ hasInv = any(isfinite(res.vInv));
 ok = true(size(L, 1), 1);
 ok(ismember(L(:, 1), {'inv', 'slip'})) = hasInv;
 ok(ismember(L(:, 1), {'roll', 'pitch'})) = any(isfinite(res.roll));
+for q = {'thr', 'throttle';  'brk', 'brake';  'str', 'steering'}'
+    ok(strcmp(L(:, 1), q{1})) = isfield(res, q{2}) && any(isfinite(res.(q{2})));
+end
 items = L(ok, 2)';  keys = L(ok, 1)';
 end
