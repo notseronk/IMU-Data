@@ -40,7 +40,7 @@ else
     ttl = sprintf('%s (by speed; green = start)', name);
     if nargin > 5 && ~isempty(ttl0), ttl = ttl0; end
 end
-if ~isempty(h.lineTxt), ttl = {ttl, h.lineTxt}; end
+if ~isempty(h.lineTxt), ttl = [cellstr(ttl), {h.lineTxt}]; end        % ttl may already be two lines
 if ~isempty(box) && ~keepView
     % 1st-99th percentile, so a few stray fixes far away don't shrink the track
     lo = [pctile(box(:, 1), 1), pctile(box(:, 2), 1)];  hi = [pctile(box(:, 1), 99), pctile(box(:, 2), 99)];
