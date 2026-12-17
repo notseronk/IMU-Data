@@ -564,6 +564,7 @@ end
         if ~isempty(ed.tool), endTool(''); end
         S.sel = zeros(1, 0);  S.selGroup = '';  S.view = [];  ed.xl = [];  ed.lineStep = 0;  ed.mapView = [];
         S.handKey = zeros(1, 0);  S.handVal = zeros(1, 0);
+        for k = 1:numel(plotTabs), plotTabs(k).cfg.runs = zeros(0, 2);  plotTabs(k).view = []; end
         clearScreen();
         setDirty(false);
     end
@@ -1165,7 +1166,10 @@ end
             end
         else
             k = findPlotTab(tb);
-            if ~isempty(k), fillPlotTab(k);  drawPlotTab(k); end
+            if ~isempty(k)
+                fillPlotTab(k);
+                if ~plotIsCurrent(k), drawPlotTab(k); end        % selecting another run doesn't change it
+            end
         end
     end
 
@@ -2551,8 +2555,9 @@ end
         uilabel(c, 'Text', 'Name:');
         h.name = uieditfield(c, 'text', 'Value', cfg.title, 'ValueChangedFcn', edited);
         uilabel(c, 'Text', 'Run:');
-        h.run = uidropdown(c, 'Items', {'-'}, 'ItemsData', {-1}, 'ValueChangedFcn', @(~, ~) drawPlotTab(findPlotTab(tb)), ...
-            'Tooltip', 'One of the runs selected in the session tree, or all of them overlaid');
+        h.run = uidropdown(c, 'Items', {'-'}, 'ItemsData', {-1}, 'ValueChangedFcn', @(~, ~) onPlotRun(tb), ...
+            'Tooltip', ['The run this plot shows. It stays the same whatever is selected in the session tree, ', ...
+            'unless you pick "Follow the session tree".']);
         uilabel(c, 'Text', 'X axis:');
         h.x = uidropdown(c, 'ValueChangedFcn', edited);
         lb = uilabel(c, 'Text', 'Y axis: tick one or more channels');  lb.Layout.Column = [1 2];
@@ -2577,22 +2582,22 @@ end
     end
 
     function fillPlotTab(k)
-        % List the runs selected now and the channels this log has, keeping
-        % the tab's choices
-        h = plotTabs(k).h;  cfg = plotTabs(k).cfg;  V = S.view;
-        prev = h.run.Value;  runs = {};
-        if ~isempty(V), runs = V.runName(:)'; end
-        n = numel(runs);
-        if n == 0, h.run.Items = {'-'};  h.run.ItemsData = {-1};
-        elseif n == 1, h.run.Items = runs;  h.run.ItemsData = {1};
-        else, h.run.Items = [runs, {'All selected runs (overlaid)'}];  h.run.ItemsData = num2cell([1:n 0]);
-        end
-        if ismember(prev, [h.run.ItemsData{:}])
-            h.run.Value = prev;
-        else                                                   % first run (with laps, if the x axis needs them)
-            first = h.run.ItemsData{1};
-            if n > 0 && ismember(cfg.x, {'tLap', 'dLap'}) && ~isempty(V.laps), first = min(V.laps(:, LAP.run)); end
-            h.run.Value = first;
+        % List the runs and the channels this log has, keeping the tab's
+        % choices. Run dropdown: a run number, 0 = overlay the runs selected
+        % now, -2 = the overlay it shows, -3 = follow the tree
+        h = plotTabs(k).h;  cfg = plotTabs(k).cfg;  V = S.res;
+        if isempty(V) || isempty(V.runName)
+            h.run.Items = {'-'};  h.run.ItemsData = {-1};
+        else
+            r = plotRuns(k);
+            items = [V.runName(:)', {'Runs selected in the tree now (overlaid)', 'Follow the session tree'}];
+            vals = num2cell([1:numel(V.runName), 0, -3]);
+            if cfg.follow, now = -3;
+            elseif isscalar(r), now = r;
+            else
+                now = -2;  items = [{[strjoin(V.runName(r), ' + ') ' (overlaid)']}, items];  vals = [{-2}, vals];
+            end
+            h.run.Items = items;  h.run.ItemsData = vals;  h.run.Value = now;
         end
         [xi, xk, yi, yk] = plotTabItems(V);
         if ~ismember(cfg.x, xk)                                % saved channel this log doesn't have
@@ -2609,16 +2614,63 @@ end
         h.y.CheckedNodes = kids(ismember({kids.NodeData}, cfg.y));
     end
 
+    function r = plotRuns(k)
+        % The runs plot tab k shows (rows of S.res.runName). A chosen run is
+        % found again by time: the run that overlaps it most. If none does
+        % (nothing chosen yet, or deleted): the first run selected now, with
+        % laps if the x axis needs them.
+        cfg = plotTabs(k).cfg;  res = S.res;
+        sel = S.sel;  if isempty(sel), sel = 1:numel(res.runName); end
+        if cfg.follow, r = sel;  return; end
+        a = reshape(res.t(res.runStart), [], 1);  b = reshape(res.t(res.runEnd), [], 1);  r = zeros(1, 0);
+        for q = 1:size(cfg.runs, 1)
+            [both, m] = max(min(b, cfg.runs(q, 2)) - max(a, cfg.runs(q, 1)));
+            if both > 0, r(end + 1) = m; end %#ok<AGROW>
+        end
+        r = unique(r);
+        if ~isempty(r), return; end
+        if ismember(cfg.x, {'tLap', 'dLap'}), sel = [sel(ismember(sel, res.laps(:, LAP.run))), sel]; end
+        r = sel(1);
+    end
+
+    function keepPlotRuns(k)
+        % Write down the runs plot tab k shows, so it goes on showing them
+        if plotTabs(k).cfg.follow, return; end
+        r = plotRuns(k);
+        plotTabs(k).cfg.runs = [reshape(S.res.t(S.res.runStart(r)), [], 1), reshape(S.res.t(S.res.runEnd(r)), [], 1)];
+    end
+
+    function onPlotRun(tb)
+        % A run chosen in a plot tab's Run dropdown
+        k = findPlotTab(tb);  v = plotTabs(k).h.run.Value;  res = S.res;
+        if isempty(res) || v == -1 || v == -2, return; end
+        plotTabs(k).cfg.follow = v == -3;
+        if v == 0, v = S.sel;  if isempty(v), v = 1:numel(res.runName); end, end
+        if ~plotTabs(k).cfg.follow
+            plotTabs(k).cfg.runs = [reshape(res.t(res.runStart(v)), [], 1), reshape(res.t(res.runEnd(v)), [], 1)];
+        end
+        setDirty(true);
+        fillPlotTab(k);
+        drawPlotTab(k);
+    end
+
+    function tf = plotIsCurrent(k)
+        % Does plot tab k already show its runs, as analysed now?
+        p = plotTabs(k);
+        tf = ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && isequal(p.view.key, {p.cfg.x, plotRuns(k), S.resVer});
+    end
+
     function drawPlotTab(k)
         if isempty(k) || isempty(S.view), return; end
-        p = plotTabs(k);
-        % changing the channels or layout keeps the x zoom; a new run, x axis
-        % or selection starts from the full range
-        key = {p.cfg.x, p.h.run.Value, S.sel, S.resVer};  xl = [];
+        keepPlotRuns(k);
+        p = plotTabs(k);  r = plotRuns(k);
+        % changing the channels or layout keeps the x zoom; a new run or x
+        % axis starts from the full range
+        key = {p.cfg.x, r, S.resVer};  xl = [];
         if ~isempty(p.view) && isequal(p.view.key, key) && all(isvalid(p.axs)) && ~isequal(p.axs(1).XLim, p.view.full)
             xl = p.axs(1).XLim;
         end
-        [p.tl, p.axs] = plotXY(p.h.panel, S.view, p.h.run.Value, p.cfg);
+        [p.tl, p.axs] = plotXY(p.h.panel, S.res, r, p.cfg);
         p.view = struct('key', {key}, 'full', p.axs(1).XLim);
         if ~isempty(xl), xlim(p.axs(1), xl); end
         plotTabs(k) = p;
@@ -2654,7 +2706,6 @@ end
         p = plotTabs(findPlotTab(tb));
         p.cfg.title = [p.cfg.title ' (copy)'];
         new = addPlotTab(p.cfg);
-        plotTabs(end).h.run.Value = p.h.run.Value;
         showNewPlot(new);
     end
 
@@ -2822,7 +2873,11 @@ end
     function rememberTabs()
         % Keep the open tabs as a MATLAB preference: the next start, and
         % logs with no tabs saved, use them
-        setpref('IMUAnalyser', 'tabs', jsonencode(struct('tabs', {openTabs()})));
+        list = openTabs();
+        for q = 1:numel(list)                           % run times mean nothing in another log
+            if isfield(list{q}, 'runs'), list{q}.runs = zeros(0, 2); end
+        end
+        setpref('IMUAnalyser', 'tabs', jsonencode(struct('tabs', {list})));
     end
 
     % ---- Pop out and Export ------------------------------------------------
@@ -2859,7 +2914,7 @@ end
             plotTrack(axes(figure('Name', sprintf('Track map %s - %s', S.view.runName{r}, base))), S.view, r, lapDrop.Value, colDrop.Value);
         elseif ~isempty(findPlotTab(sel))
             p = plotTabs(findPlotTab(sel));
-            plotXY(figure('Name', [p.cfg.title ' - ' base]), S.view, p.h.run.Value, p.cfg);
+            plotXY(figure('Name', [p.cfg.title ' - ' base]), S.res, plotRuns(findPlotTab(sel)), p.cfg);
         else
             uialert(fig, 'Pick a tab with a plot (any tab except Corners and Log).', ...
                 'No plot on this tab', 'Icon', 'info');

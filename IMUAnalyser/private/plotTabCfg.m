@@ -5,9 +5,14 @@ function cfg = plotTabCfg(c)
 %   y       cell array of y channels (keys of plotTabItems)
 %   layout  'one' = one plot (second y axis for a second unit), 'stack' = a panel per unit
 %   style   'auto' (lines against time/distance, dots otherwise), 'line' or 'dots'
+%   runs    the runs it shows, rows of [start end] (logger time, s), so that a
+%           renamed, cropped or renumbered run is still found; empty = not
+%           chosen yet
+%   follow  true = shows whatever is selected in the session tree instead
 % plotTabCfg()  = a new plot; plotTabCfg(c) = c with anything missing or
 % unknown (e.g. a hand-edited file) replaced by the default.
-cfg = struct('title', 'Plot', 'x', 'tRunS', 'y', {{'gnss', 'lat'}}, 'layout', 'one', 'style', 'auto');
+cfg = struct('title', 'Plot', 'x', 'tRunS', 'y', {{'gnss', 'lat'}}, 'layout', 'one', 'style', 'auto', ...
+    'runs', zeros(0, 2), 'follow', false);
 if nargin < 1 || ~isstruct(c), return; end
 [~, xKeys, ~, yKeys] = plotTabItems([]);
 if isfield(c, 'title') && ~isempty(c.title), cfg.title = char(c.title); end
@@ -17,4 +22,8 @@ if isfield(c, 'y')
 end
 if isfield(c, 'layout') && ismember(char(c.layout), {'one', 'stack'}), cfg.layout = char(c.layout); end
 if isfield(c, 'style') && ismember(char(c.style), {'auto', 'line', 'dots'}), cfg.style = char(c.style); end
+if isfield(c, 'runs') && isnumeric(c.runs) && mod(numel(c.runs), 2) == 0 && ~isempty(c.runs)
+    if numel(c.runs) == 2, cfg.runs = reshape(c.runs, 1, 2); else, cfg.runs = c.runs; end     % JSON turns one row into a column
+end
+if isfield(c, 'follow') && isscalar(c.follow), cfg.follow = isequal(logical(c.follow), true); end
 end

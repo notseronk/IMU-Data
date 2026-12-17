@@ -1,11 +1,11 @@
 function [tl, axs] = plotXY(parent, res, r, cfg)
-% A plot tab: the channels cfg.y against cfg.x (see plotTabCfg) for run r,
-% or r = 0 for all runs overlaid. Drawn in parent (a panel or figure), which
+% A plot tab: the channels cfg.y against cfg.x (see plotTabCfg) for run r
+% (several run numbers = overlaid, 0 = all runs). Drawn in parent (a panel or figure), which
 % is cleared first, unless it already shows one run with the same choices:
 % then only the data is changed, which is much quicker. One plot has a y axis per unit (left and right); with
 % more than two units, or cfg.layout = 'stack', each unit gets its own panel
 % with the x axes linked. Returns the layout and its axes.
-runs = r;  if r == 0, runs = 1:numel(res.runName); end
+runs = r(:)';  if isequal(r, 0), runs = 1:numel(res.runName); end
 [~, ~, yItems, yKeys] = plotTabItems(res);
 y = cfg.y(ismember(cfg.y, yKeys));                % only what this log has
 msg = '';
