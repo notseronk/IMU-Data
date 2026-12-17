@@ -100,6 +100,8 @@ notes = [prep.log(:); notes(:)];
 %            (from posOrigin = [lat lon] of the log's median position; NaN without a fix)
 %   throttle, brake (0-100 %)              steering (% of full lock, + = right)
 %            (NaN where not logged)
+%   vertG    vertical g at the IMU as measured (gravity included, so 1 = parked; not
+%            smoothed, not corrected for roll/pitch or moved to the CoG)
 % Runs:   runStart, runEnd (sample index), runName, bestLap (lap number per run, 0 = none),
 %         runUsed (row of seg.runs each run came from),
 %         runsByHand (true if the runs were set in the run editor)
@@ -109,7 +111,7 @@ notes = [prep.log(:); notes(:)];
 % Envelope: sampIdx (10 Hz cornering samples), Rs / gS (their radius and |lat g|),
 %           envR / envG (95th-percentile curve), gCeiling (g)
 % Other:  fs (Hz), clockOff / clockOK (logger time -> time of day), log, attTxt, rollGrad
-for q = {'throttle', 'brake', 'steering'}             % a session saved before these were read hasn't got them
+for q = {'throttle', 'brake', 'steering', 'vertG'}             % a session saved before these were read hasn't got them
     if ~isfield(prep, q{1}), prep.(q{1}) = NaN(numel(t), 1); end
 end
 res = struct('t', t, 'v', v, 'vG', vGnss, 'vInv', prep.vInv, 'yaw', yaw, 'latG', latG, 'R', R, ...
@@ -121,5 +123,5 @@ res = struct('t', t, 'v', v, 'vG', vGnss, 'vInv', prep.vInv, 'yaw', yaw, 'latG',
     'gCeiling', env.gCeiling, 'clockOff', prep.clockOff, 'clockOK', prep.clockOK, 'log', {notes(:)}, 'sampIdx', env.sampIdx(:), ...
     'lonG', prep.lonG, 'roll', prep.roll, 'pitch', prep.pitch, 'latGraw', prep.latGraw, 'attTxt', prep.attTxt, ...
     'rollGrad', rollGrad, 'fs', fs, 'posX', prep.posX, 'posY', prep.posY, 'posOrigin', prep.posOrigin, ...
-    'throttle', prep.throttle, 'brake', prep.brake, 'steering', prep.steering);
+    'throttle', prep.throttle, 'brake', prep.brake, 'steering', prep.steering, 'vertG', prep.vertG);
 end

@@ -7,6 +7,7 @@ switch key
     case 'lat',    c = res.latG(jj);                         lbl = 'Lateral g (+ = left turn)';                unit = 'g';
     case 'latAbs', c = abs(res.latG(jj));                    lbl = 'Lateral g (absolute)';                     unit = 'g';
     case 'lon',    c = res.lonG(jj);                         lbl = 'Long g (+ = accelerating)';                unit = 'g';
+    case 'vert',   c = res.vertG(jj);                        lbl = 'Vertical g (1 = parked)';                  unit = 'g';
     case 'comb',   c = hypot(res.latG(jj), res.lonG(jj));    lbl = 'Combined g';                               unit = 'g';
     case 'speed',  c = res.v(jj) * 3.6;                      lbl = 'Speed used in the analysis (km/h)';        unit = 'km/h';
     case 'gnss',   c = res.vG(jj) * 3.6;                     lbl = 'GNSS speed (km/h)';                        unit = 'km/h';

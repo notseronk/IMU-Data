@@ -45,7 +45,7 @@ resize panels.
 
 | Tab | Shows |
 |---|---|
-| Track map | Any run, whole (GNSS position, default) or one of its laps (wheel speed + gyro heading). **Colour by** picks what the colour shows: lateral g (absolute or signed), long g, combined g, speed (analysis, GNSS, inverter), wheel slip (inverter − GNSS), corner radius, yaw rate, roll, pitch, throttle, brake, steering, lap number or time into run. Every apex dotted, named corners labelled (median radius · speed) |
+| Track map | Any run, whole (GNSS position, default) or one of its laps (wheel speed + gyro heading). **Colour by** picks what the colour shows: lateral g (absolute or signed), long g, combined g, vertical g, speed (analysis, GNSS, inverter), wheel slip (inverter − GNSS), corner radius, yaw rate, roll, pitch, throttle, brake, steering, lap number or time into run. Every apex dotted, named corners labelled (median radius · speed) |
 | Lat g vs radius | Cornering samples + 95th-percentile grip envelope |
 | Apex speed | Speed at each corner's tightest point vs radius; hairpins highlighted |
 | g-g & roll | Braking vs cornering g; body roll vs lateral g (roll gradient). **Compare selected runs** (default) gives each selected run its own colour and 95th-percentile outline, with its brake / accel / lateral limits in the legend; **All selected runs combined** draws them as one cloud. Selecting groups in the tree compares each group as one item (e.g. Skidpad 12psi vs 10psi, each with its LH + RH runs together); selecting a single group compares its runs. The roll plot follows the same choice: each run gets its own colour and fitted roll gradient in the legend; a run that corners only one way (e.g. a skidpad) is fitted through the roll zero from the whole log and drawn dashed. **Outlines only** hides the dots on both plots |
@@ -71,7 +71,8 @@ Click any plot point for a data tip with its details (run, lap, time, g, speed�
    GNSS speed mm/s or m/s; gyro must be °/s).
 2. **Clean GNSS speed:** samples > 4 m/s from a 4 s median are replaced; 0.5 s median filter.
 3. **Level the IMU:** while parked, the accelerometer reads gravity, which defines
-   "up"; the mean gyro reading is the bias. Yaw rate = gyro about "up". The lateral axis
+   "up"; the mean gyro reading is the bias. Vertical g is the reading along "up" as it is:
+   gravity included (1 g parked), no smoothing or roll/pitch correction, plots only. Yaw rate = gyro about "up". The lateral axis
    is fitted to speed × yaw rate, so any mounting orientation works.
 4. **Speed** = rear wheel speed (motor RPM ÷ 14 × wheel radius, radius calibrated
    against GNSS on straights). GNSS speed under-reads in tight hairpins.
