@@ -58,9 +58,15 @@ if any(byLine)
     notes{end + 1} = sprintf(['Laps cut at the lap line: %d, of which %d are within %g%% of their run''s median ', ...
         'lap length (rest flagged mis-cut)'], nnz(byLine), nnz(lapValid & byLine), P.lapLenPct);
 end
-if any(~byLine) || ~any(byLine)
+skid = laps(:, LAP.src) >= 3;
+if any(skid)
+    notes{end + 1} = sprintf('Skidpad laps (full circles in runs that circle both ways): %d left, %d right', ...
+        nnz(laps(:, LAP.src) == 3), nnz(laps(:, LAP.src) == 4));
+end
+byGyro = ~byLine & ~skid;
+if any(byGyro) || isempty(laps)
     notes{end + 1} = sprintf(['Laps cut from the gyro heading: %d, of which %d close on themselves within the larger of %g m and ', ...
-        '%g%% of the lap length (rest flagged mis-cut)'], nnz(~byLine), nnz(lapValid & ~byLine), P.lapCloseMax, P.lapClosePct);
+        '%g%% of the lap length (rest flagged mis-cut)'], nnz(byGyro), nnz(lapValid & byGyro), P.lapCloseMax, P.lapClosePct);
 end
 
 % Step 5: corners, named T1, T2... by matching each lap against the run's best lap

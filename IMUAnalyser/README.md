@@ -85,7 +85,7 @@ Click any plot point for a data tip with its details (run, lap, time, g, speed�
    (a gap of more than 5 s = logger off), trimmed to where GNSS speed > 1 m/s;
    stretches where the car never moves are left out. Nothing is split at stops
    automatically: crop and split by hand in the Overview & runs tab.
-9. **Laps:** every 360° of integrated gyro heading, cut mid-hairpin. A cropped run keeps the cut position it had before the crop. Each lap is
+9. **Laps:** every 360° of integrated gyro heading, cut mid-hairpin. A cropped run keeps the cut position it had before the crop. A **skidpad** run (at least 1.5 circles without a break, both left and right) is cut differently: every full circle is a lap and the driving in between is in none; "Cut by" in the Lap times table says left or right. This comes before the lap line, if there is one. The first and last circle of a set include some of the driving in and out, so they often don't close and are flagged as mis-cut: compare the valid ones. Each lap is
    redrawn from speed + heading; if it doesn't close within the larger of 5 m and 4 %
    of the lap length it's flagged *mis-cut*.
    With a **lap line** (needs GNSS position, 0xD1): a lap starts each time the car

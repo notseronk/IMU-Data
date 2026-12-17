@@ -101,6 +101,8 @@ SETTINGS = {
     'lapClosePct',      'Lap must close within (% of lap length)',     4,    '%'
     'lapLenPct',        'Lap line laps: length within (% of median)',  10,   '%'
     'lapMinS',          'Lap line: shortest lap',                      8,    's'
+    'skidYaw',          'Skidpad: yaw rate that counts as circling',   15,   'deg/s'
+    'skidTurns',        'Skidpad: circles in a row, each way',         1.5,  '-'
     'cornerMatchFrac',  'Corner match tolerance (fraction of lap)',    0.08, '-'
     'gearbox',          'Gearbox ratio (motor:wheel)',                 14,   ':1'
     'wheelRadius',      'Wheel radius (NaN = calibrate vs GNSS)',      NaN,  'm'
@@ -2078,6 +2080,7 @@ end
         S.seg.lapLine = xyToLatLon(L, S.res.posOrigin);
         commitEdit(false);
         edMsg.Text = sprintf('Lap line set (%.0f m long). Laps are now cut where the car crosses it.', norm(diff(L)));
+        if any(S.view.laps(:, LAP.src) >= 3), edMsg.Text = 'Lap line set, but not used for skidpad runs: their laps are the circles.'; end
     end
 
     function onClearLine()

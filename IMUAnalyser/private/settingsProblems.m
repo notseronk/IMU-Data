@@ -3,7 +3,7 @@ function msg = settingsProblems(P)
 % setting that is blank or can't work, as {key, text}; empty if all are fine
 msg = cell(0, 2);
 zeroOk   = {'smoothS', 'yawMinRadius', 'vMin', 'yawMinCorner', 'cornerMinS', 'cornerMinG', 'hairpinMin', 'lapCloseMax', ...
-    'lapClosePct', 'lapLenPct', 'lapMinS', 'cornerMatchFrac', 'gyroBiasWinMin'};
+    'lapClosePct', 'lapLenPct', 'lapMinS', 'skidYaw', 'skidTurns', 'cornerMatchFrac', 'gyroBiasWinMin'};
 aboveZero = {'hairpinMax', 'gearbox'};
 orBlank   = {'wheelRadius', 'gnssSpeedScale'};            % NaN = work it out from the data
 anyNumber = {'utcOffsetH', 'imuFwd', 'imuLeft', 'imuUp'};

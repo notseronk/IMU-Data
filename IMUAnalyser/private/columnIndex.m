@@ -8,7 +8,7 @@ LAP = struct( ...
     'startIdx', 3, ...   % sample index where the lap starts
     'endIdx',   4, ...   % sample index where it ends (= next lap's start)
     'time',     5, ...   % lap time (s)
-    'src',      6);      % how it was cut: 1 = gyro heading, 2 = lap line
+    'src',      6);      % how it was cut: 1 = gyro heading, 2 = lap line, 3 / 4 = skidpad circle, left / right
 CRN = struct( ...
     'run',      1, ...   % run number
     'lap',      2, ...   % lap number (0 = not on a full lap)
