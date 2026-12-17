@@ -54,7 +54,7 @@ if ~isempty(kb), C = C(C(:, CRN.lap) == lapNo, :); end
 a = C(:, CRN.apexIdx);
 ok = isfinite(X(a));
 if any(ok)
-    ha = plot(ax, X(a(ok)), Y(a(ok)), '.', 'Color', pal('apex'), 'MarkerSize', 9);
+    ha = plot(ax, X(a(ok)), Y(a(ok)), '.', 'Color', pal('apex'), 'MarkerSize', 9, 'Tag', 'turnMarker');
     turn = C(ok, CRN.turn);  nm = repmat("unnamed", nnz(ok), 1);  nm(turn > 0) = compose("T%d", turn(turn > 0));
     addTips(ha, 'Corner', nm, 'Radius (m)', C(ok, CRN.radius), 'Apex speed (km/h)', C(ok, CRN.apexKmh), ...
         'Peak g (g)', C(ok, CRN.peakG), 'Lap', C(ok, CRN.lap), 'Time', tStr(res, res.t(a(ok))));
@@ -63,9 +63,9 @@ for n = unique(C(C(:, CRN.turn) > 0, CRN.turn))'
     k = C(:, CRN.turn) == n & ok;
     if ~any(k), continue; end
     cx = median(X(a(k)));  cy = median(Y(a(k)));
-    plot(ax, cx, cy, 'o', 'MarkerSize', 11, 'MarkerEdgeColor', pal('apex'), 'LineWidth', 2);
+    plot(ax, cx, cy, 'o', 'MarkerSize', 11, 'MarkerEdgeColor', pal('apex'), 'LineWidth', 2, 'Tag', 'turnMarker');
     text(ax, cx + 1.5, cy, sprintf('T%d\n%.1f m · %.0f km/h', n, median(C(k, CRN.radius)), median(C(k, CRN.apexKmh))), ...
-        'FontSize', 9, 'FontWeight', 'bold');
+        'FontSize', 9, 'FontWeight', 'bold', 'Tag', 'turnMarker');
 end
 axis(ax, 'equal');  grid(ax, 'on');
 q = 1;  if ~isempty(kb), q = 0; end                  % a lap: fit all of it
@@ -78,13 +78,17 @@ cb = colorbar(ax, 'eastoutside');  cb.Label.String = cLbl;
 if ~isempty(kb)
     tag = '';  if lapNo == res.bestLap(r), tag = 'best lap, '; end
     if ~res.lapValid(kb), tag = [tag 'MIS-CUT, ']; end
-    title(ax, {sprintf('%s - lap %d (%s%.1f s, line closes to %.1f m)', res.runName{r}, lapNo, tag, ...
-        res.laps(kb, LAP.time), res.lapClose(kb)), sprintf('From %s. Grey = 3 valid laps either side; green = start; ringed = named corner (radius · speed)', src)}, ...
-        'FontWeight', 'normal');
+    top = sprintf('%s - lap %d (%s%.1f s, line closes to %.1f m)', res.runName{r}, lapNo, tag, ...
+        res.laps(kb, LAP.time), res.lapClose(kb));
+    key = sprintf('From %s. Grey = 3 valid laps either side; green = start', src);  turnKey = '; ringed = named corner (radius · speed)';
+    setappdata(ax, 'turnTitles', {{top, [key turnKey]}, {top, key}});        % with and without the turn markers (see showTurnMarkers)
+    title(ax, {top, [key turnKey]}, 'FontWeight', 'normal');
     return;
 end
 dur = res.t(res.runEnd(r)) - res.t(res.runStart(r));
-title(ax, {sprintf('%s - whole run (%s, %d corner passes, %d named corners)', res.runName{r}, durStr(dur), size(C, 1), ...
-    numel(unique(C(C(:, CRN.turn) > 0, CRN.turn)))), sprintf('From %s. Green = start; cyan dots = every apex; ringed = named corner (median radius · speed)', src)}, ...
-    'FontWeight', 'normal');
+top = sprintf('%s - whole run (%s, %d corner passes, %d named corners)', res.runName{r}, durStr(dur), size(C, 1), ...
+    numel(unique(C(C(:, CRN.turn) > 0, CRN.turn))));
+key = sprintf('From %s. Green = start', src);  turnKey = '; cyan dots = every apex; ringed = named corner (median radius · speed)';
+setappdata(ax, 'turnTitles', {{top, [key turnKey]}, {top, key}});
+title(ax, {top, [key turnKey]}, 'FontWeight', 'normal');
 end

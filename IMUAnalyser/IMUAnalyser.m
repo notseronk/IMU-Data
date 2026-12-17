@@ -252,7 +252,7 @@ g = uigridlayout(tabApex, [1 1]);      axApex = uiaxes(g);
 
 % Track map: run + lap pickers above the plot
 g = uigridlayout(tabTrack, [2 1]);  g.RowHeight = {30, '1x'};
-trackBar = uigridlayout(g, [1 7]);  trackBar.ColumnWidth = {40, 160, 40, 220, 75, 230, '1x'};  trackBar.Padding = [0 0 0 0];
+trackBar = uigridlayout(g, [1 8]);  trackBar.ColumnWidth = {40, 160, 40, 220, 75, 230, 110, '1x'};  trackBar.Padding = [0 0 0 0];
 uilabel(trackBar, 'Text', 'Run:');
 runDrop = uidropdown(trackBar, 'Items', {'-'}, 'ValueChangedFcn', @(~, ~) onRunPicked());
 uilabel(trackBar, 'Text', 'Lap:');
@@ -260,6 +260,8 @@ lapDrop = uidropdown(trackBar, 'Items', {'-'}, 'ValueChangedFcn', @(~, ~) drawTr
 uilabel(trackBar, 'Text', 'Colour by:', 'HorizontalAlignment', 'right');
 colDrop = uidropdown(trackBar, 'Items', {'Lateral g (absolute)'}, 'ItemsData', {'latAbs'}, ...
     'ValueChangedFcn', @(~, ~) drawTrack(), 'Tooltip', 'What the colour of the track line shows');
+turnChk = uicheckbox(trackBar, 'Text', 'Turn markers', 'Value', true, 'ValueChangedFcn', @(~, ~) onTurnMarkers(), ...
+    'Tooltip', 'Show the corner apexes (cyan dots) and the named corners (rings and labels)');
 uilabel(trackBar, 'Text', ['Drawn from GNSS position. One lap: grey = valid laps 3 either side. ', ...
     'Green = start, cyan dots = corner apexes, rings = named corners.'], 'FontColor', [0.4 0.4 0.4]);
 axTrack = uiaxes(g);
@@ -1213,12 +1215,17 @@ end
         drawTrack();
     end
 
+    function onTurnMarkers()
+        showTurnMarkers(axTrack, turnChk.Value);
+    end
+
     function drawTrack()
         r = runDrop.Value;
         if isempty(S.view) || ~isnumeric(r) || r == 0
             resetAx(axTrack);  title(axTrack, 'No runs selected');  return;
         end
         plotTrack(axTrack, S.view, r, lapDrop.Value, colDrop.Value);
+        showTurnMarkers(axTrack, turnChk.Value);
     end
 
     % ---- Lap times table ----------------------------------------------------
@@ -2923,7 +2930,9 @@ end
         elseif sel == tabTrack
             r = runDrop.Value;
             if ~isnumeric(r) || r == 0, return; end
-            plotTrack(axes(figure('Name', sprintf('Track map %s - %s', S.view.runName{r}, base))), S.view, r, lapDrop.Value, colDrop.Value);
+            ax = axes(figure('Name', sprintf('Track map %s - %s', S.view.runName{r}, base)));
+            plotTrack(ax, S.view, r, lapDrop.Value, colDrop.Value);
+            showTurnMarkers(ax, turnChk.Value);
         elseif ~isempty(findPlotTab(sel))
             p = plotTabs(findPlotTab(sel));
             plotXY(figure('Name', [p.cfg.title ' - ' base]), S.res, plotRuns(findPlotTab(sel)), p.cfg);
@@ -2959,10 +2968,10 @@ end
         % track maps: every run whole, plus its best lap if it has laps
         for r = 1:numel(S.view.runName) * isOpen(tabTrack)
             rn = regexprep(S.view.runName{r}, '[^\w\-]', '_');
-            plotTrack(axTrack, S.view, r, 0, colDrop.Value);
+            plotTrack(axTrack, S.view, r, 0, colDrop.Value);  showTurnMarkers(axTrack, turnChk.Value);
             exportgraphics(axTrack, fullfile(folder, sprintf('%s_track_%s.png', base, rn)), 'Resolution', 200);
             if S.view.bestLap(r) > 0
-                plotTrack(axTrack, S.view, r, S.view.bestLap(r), colDrop.Value);
+                plotTrack(axTrack, S.view, r, S.view.bestLap(r), colDrop.Value);  showTurnMarkers(axTrack, turnChk.Value);
                 exportgraphics(axTrack, fullfile(folder, sprintf('%s_track_%s_bestlap.png', base, rn)), 'Resolution', 200);
             end
         end
