@@ -6,6 +6,6 @@ if isempty(res), res = struct('vInv', 1, 'roll', 1, 'throttle', 1, 'brake', 1, '
 [yItems, yKeys] = trackColourItems(res);
 keep = ~strcmp(yKeys, 'tRun');                   % time belongs on the x axis
 yItems = yItems(keep);  yKeys = yKeys(keep);
-xItems = [{'Time into run', 'Distance into run', 'Time into lap (laps overlaid)', 'Distance into lap (laps overlaid)'}, yItems];
-xKeys = [{'tRunS', 'dRun', 'tLap', 'dLap'}, yKeys];
+xItems = [{'Time', 'Distance'}, yItems];      % into the run, or into the lap if laps are shown (see plotXY)
+xKeys = [{'tRunS', 'dRun'}, yKeys];
 end

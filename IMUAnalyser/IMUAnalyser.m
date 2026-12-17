@@ -444,7 +444,7 @@ PLOTS = {
     'Custom plot',             'Choose any x axis and channels yourself',                   struct()
     'Speed vs time',           'GNSS and inverter speed',                                   struct('x', 'tRunS', 'y', {{'gnss', 'inv'}})
     'Speed and lateral g',     'Both against time, with a y axis each',                     struct('x', 'tRunS', 'y', {{'speed', 'lat'}})
-    'Laps overlaid',           'Speed against distance into the lap, every lap of a run',   struct('x', 'dLap', 'y', {{'speed'}})
+    'Laps overlaid',           'Speed against distance into the lap, every lap of a run',   struct('x', 'dRun', 'y', {{'speed'}}, 'lap', 'each')
     'Driver inputs',           'Throttle, brake and steering with speed',                   struct('x', 'tRunS', 'y', {{'speed', 'thr', 'brk', 'str'}}, 'layout', 'stack')
     'Wheel slip',              'Inverter minus GNSS speed (GNSS lags, so expect false spikes when speed changes fast)', struct('x', 'tRunS', 'y', {{'slip'}})
     'Long g vs speed',         'Acceleration and braking at each speed',                    struct('x', 'speed', 'y', {{'lon'}})
@@ -2575,9 +2575,9 @@ end
             'unless you pick "Follow the session tree".']);
         uilabel(c, 'Text', 'Lap:');
         h.lap = uidropdown(c, 'Items', {'Whole run'}, 'ItemsData', {0}, 'ValueChangedFcn', @(~, ~) onPlotLap(tb), ...
-            'Tooltip', 'Show the whole run, or only one of its laps (time and distance then count from the start of the lap)');
+            'Tooltip', 'Show the whole run, all its laps on top of each other, or only one lap (with laps, time and distance count from the start of the lap)');
         uilabel(c, 'Text', 'X axis:');
-        h.x = uidropdown(c, 'ValueChangedFcn', edited);
+        h.x = uidropdown(c, 'ValueChangedFcn', edited, 'Tooltip', 'Time and distance count from the start of the run, or of the lap if Lap shows laps');
         lb = uilabel(c, 'Text', 'Y axis: tick one or more channels');  lb.Layout.Column = [1 2];
         h.y = uitree(c, 'checkbox', 'CheckedNodesChangedFcn', edited);  h.y.Layout.Column = [1 2];
         uilabel(c, 'Text', 'Layout:');
@@ -2616,16 +2616,16 @@ end
                 now = -2;  items = [{[strjoin(V.runName(r), ' + ') ' (overlaid)']}, items];  vals = [{-2}, vals];
             end
             h.run.Items = items;  h.run.ItemsData = vals;  h.run.Value = now;
-            % lap dropdown: a lap number, 0 = whole run, -1 = best lap
+            % lap dropdown: a lap number, 0 = whole run, -1 = best lap, -2 = all laps
             if isscalar(r)
                 [items, vals] = lapItems(V, r);
                 best = 'Best lap (none in this run)';  if V.bestLap(r) > 0, best = sprintf('Best lap (lap %d)', V.bestLap(r)); end
-                items = [{'Whole run', best}, items];  vals = [{0, -1}, vals];
+                items = [{'Whole run', 'All laps (overlaid)', best}, items];  vals = [{0, -2, -1}, vals];
             else
-                items = {'Whole runs', 'Best lap of each run'};  vals = {0, -1};
+                items = {'Whole runs', 'All laps of each run (overlaid)', 'Best lap of each run'};  vals = {0, -2, -1};
             end
             now = plotLaps(k, r);  now = now(1);
-            if strcmp(cfg.lap, 'best'), now = -1; end
+            if strcmp(cfg.lap, 'best'), now = -1; elseif strcmp(cfg.lap, 'each'), now = -2; end
             h.lap.Items = items;  h.lap.ItemsData = vals;  h.lap.Value = now;
         end
         [xi, xk, yi, yk] = plotTabItems(V);
@@ -2647,7 +2647,7 @@ end
         % The runs plot tab k shows (rows of S.res.runName). A chosen run is
         % found again by time: the run that overlaps it most. If none does
         % (nothing chosen yet, or deleted): the first run selected now, with
-        % laps if the x axis needs them.
+        % laps if it shows all laps.
         cfg = plotTabs(k).cfg;  res = S.res;
         sel = S.sel;  if isempty(sel), sel = 1:numel(res.runName); end
         if cfg.follow, r = sel;  return; end
@@ -2658,15 +2658,16 @@ end
         end
         r = unique(r);
         if ~isempty(r), return; end
-        if ismember(cfg.x, {'tLap', 'dLap'}), sel = [sel(ismember(sel, res.laps(:, LAP.run))), sel]; end
+        if strcmp(cfg.lap, 'each'), sel = [sel(ismember(sel, res.laps(:, LAP.run))), sel]; end
         r = sel(1);
     end
 
     function n = plotLaps(k, r)
-        % The lap of each run r that plot tab k shows (0 = the whole run). A
+        % The lap of each run r that plot tab k shows (0 = the whole run, -1 = every lap). A
         % chosen lap is found again by time, so it survives a crop.
         res = S.res;  n = zeros(1, numel(r));  want = plotTabs(k).cfg.lap;
         if strcmp(want, 'best'), n(:) = res.bestLap(r);  return; end
+        if strcmp(want, 'each'), n(:) = -1;  return; end
         if ~isnumeric(want) || ~isscalar(r), return; end
         L = res.laps(res.laps(:, LAP.run) == r, :);
         if isempty(L), return; end
@@ -2681,6 +2682,7 @@ end
         if isempty(res), return; end
         if v == 0, plotTabs(k).cfg.lap = 'all';
         elseif v == -1, plotTabs(k).cfg.lap = 'best';
+        elseif v == -2, plotTabs(k).cfg.lap = 'each';
         else
             q = find(res.laps(:, LAP.run) == plotRuns(k) & res.laps(:, LAP.num) == v, 1);
             plotTabs(k).cfg.lap = reshape(res.t(res.laps(q, [LAP.startIdx LAP.endIdx])), 1, 2);

@@ -5,25 +5,29 @@ function [tl, axs] = plotXY(parent, res, r, cfg, laps)
 % then only the data is changed, which is much quicker. One plot has a y axis per unit (left and right); with
 % more than two units, or cfg.layout = 'stack', each unit gets its own panel
 % with the x axes linked. Returns the layout and its axes.
-% laps = the lap number to show of each run in r (0 or omitted = whole run).
+% laps = the lap number to show of each run in r (0 or omitted = whole run,
+% -1 = every lap, overlaid).
 % Time/distance into run then becomes into lap; of several runs, those
 % without a lap to show are left out.
 runs = r(:)';  if isequal(r, 0), runs = 1:numel(res.runName); end
 if nargin < 5, laps = zeros(size(runs)); end
-if any(laps > 0)
+every = any(laps == -1);                               % all laps, overlaid
+if every
+    runs = runs(ismember(runs, res.laps(:, 1)));  laps = -ones(size(runs));
+    cfg.x = regexprep(cfg.x, {'^tRunS$', '^dRun$'}, {'tLap', 'dLap'});
+elseif any(laps > 0)
     runs = runs(laps > 0);  laps = laps(laps > 0);
     cfg.x = regexprep(cfg.x, {'^tRunS$', '^dRun$'}, {'tLap', 'dLap'});
 end
 [~, ~, yItems, yKeys] = plotTabItems(res);
 y = cfg.y(ismember(cfg.y, yKeys));                % only what this log has
 msg = '';
-if isempty(runs) || any(runs < 1 | runs > numel(res.runName)), msg = 'No runs selected';
+if every && isempty(runs), msg = 'No laps here: pick a run with laps, or "Whole run" under Lap';
+elseif isempty(runs) || any(runs < 1 | runs > numel(res.runName)), msg = 'No runs selected';
 elseif isempty(cfg.y), msg = 'Tick one or more channels on the left';
 elseif isempty(y),     msg = 'This log has no data for the ticked channels';
 elseif ismember(cfg.x, {'inv', 'slip', 'roll', 'pitch', 'thr', 'brk', 'str'}) && ~ismember(cfg.x, yKeys)
     msg = 'This log has no data for the x axis channel';
-elseif ismember(cfg.x, {'tLap', 'dLap'}) && ~any(ismember(res.laps(:, 1), runs))
-    msg = 'No laps here: pick a run with laps, or time/distance into run';
 end
 if ~isempty(msg)
     tl = startOver(parent);
@@ -73,11 +77,13 @@ for q = 1:nR
     jj = (res.runStart(rr):step:res.runEnd(rr))';
     if laps(q) > 0                                     % one lap: every sample
         jj = (res.runStart(rr):res.runEnd(rr))';  jj = jj(res.lapOf(jj) == laps(q));
+    elseif every
+        jj = jj(res.lapOf(jj) > 0);
     end
     [x, xl] = channelValues(res, cfg.x, jj, rr);
     % gaps: leave a NaN row where the logger was off or a new lap starts
     cut = diff(res.t(jj)) > 1 + step / res.fs;
-    if ismember(cfg.x, {'tLap', 'dLap'}), cut = cut | diff(res.lapOf(jj)) ~= 0; end
+    if every, cut = cut | diff(res.lapOf(jj)) ~= 0; end
     at = (1:numel(jj))' + [0; cumsum(cut(:))];
     when = strings(at(end), 1);  when(at) = tStr(res, res.t(jj));
     lap = spread(res.lapOf(jj), at);  xs = spread(x, at);
@@ -158,7 +164,12 @@ elseif nP > 1 && hi > lo, set(axs, 'XLim', [lo hi] + [-0.03 0.03] * (hi - lo));
 end
 if nP > 1 && ~reuse, setappdata(axs(1), 'linkX', linkprop(axs, 'XLim')); end      % kept with the axes, or the link is lost
 ttl = runTxt{1};
-if nR > 1, ttl = sprintf('%d runs', nR);  if any(laps > 0), ttl = sprintf('one lap of %d runs', nR); end, end
+if nR > 1
+    ttl = sprintf('%d runs', nR);
+    if every, ttl = ['all laps of ' ttl]; elseif any(laps > 0), ttl = ['one lap of ' ttl]; end
+elseif every
+    ttl = [ttl ', all laps'];
+end
 title(axs(1), sprintf('%s - %s', cfg.title, ttl), 'FontWeight', 'normal', 'Interpreter', 'none');
 setappdata(parent, 'plotXY', struct('sig', {sig}, 'tl', tl, 'axs', axs, 'hs', hs, 'cuts', {cuts}));
 end

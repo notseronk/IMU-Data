@@ -9,7 +9,8 @@ function cfg = plotTabCfg(c)
 %           renamed, cropped or renumbered run is still found; empty = not
 %           chosen yet
 %   follow  true = shows whatever is selected in the session tree instead
-%   lap     'all' = the whole run, 'best' = its best lap, or one lap as
+%   lap     'all' = the whole run, 'each' = every lap, overlaid, 'best' = its
+%           best lap, or one lap as
 %           [start end] (logger time, s)
 % plotTabCfg()  = a new plot; plotTabCfg(c) = c with anything missing or
 % unknown (e.g. a hand-edited file) replaced by the default.
@@ -17,6 +18,10 @@ cfg = struct('title', 'Plot', 'x', 'tRunS', 'y', {{'gnss', 'lat'}}, 'layout', 'o
     'runs', zeros(0, 2), 'follow', false, 'lap', 'all');
 if nargin < 1 || ~isstruct(c), return; end
 [~, xKeys, ~, yKeys] = plotTabItems([]);
+if isfield(c, 'x') && ismember(char(c.x), {'tLap', 'dLap'})      % saved when into run / into lap were separate x axes
+    if ~isfield(c, 'lap') || isequal(c.lap, 'all'), c.lap = 'each'; end
+    c.x = strrep(strrep(char(c.x), 'tLap', 'tRunS'), 'dLap', 'dRun');
+end
 if isfield(c, 'title') && ~isempty(c.title), cfg.title = char(c.title); end
 if isfield(c, 'x') && ismember(char(c.x), xKeys), cfg.x = char(c.x); end
 if isfield(c, 'y')
@@ -30,7 +35,7 @@ end
 if isfield(c, 'follow') && isscalar(c.follow), cfg.follow = isequal(logical(c.follow), true); end
 if isfield(c, 'lap')
     if isnumeric(c.lap) && numel(c.lap) == 2, cfg.lap = reshape(c.lap, 1, 2);
-    elseif isequal(c.lap, 'best'), cfg.lap = 'best';
+    elseif (ischar(c.lap) || isstring(c.lap)) && ismember(char(c.lap), {'best', 'each'}), cfg.lap = char(c.lap);
     end
 end
 end
