@@ -10,7 +10,10 @@ if n > 0 && ~isempty(old) && old.rMax == P.rMax && old.hasEnv == ~isempty(res.en
     return;
 end
 resetAx(ax);
-if n == 0, title(ax, 'No cornering samples'); return; end
+if n == 0
+    title(ax, 'No cornering samples');
+    return;
+end
 h = gobjects(1, 1 + 2 * ~isempty(res.envG));           % dots, envelope line, its label
 h(1) = plot(ax, NaN, NaN, 'o', 'MarkerSize', 3, 'MarkerFaceColor', pal('grey'), 'MarkerEdgeColor', 'none');
 Rl = logspace(log10(2), log10(P.rMax), 200);
@@ -18,7 +21,9 @@ for kmh = 15:5:35
     gl = (kmh / 3.6) ^ 2 ./ (Rl * 9.81);              % g = v^2 / (R g)
     guide(plot(ax, Rl, gl, '--', 'Color', pal('dash')));
     k = find(gl < 1.55, 1);
-    if ~isempty(k), text(ax, Rl(k), gl(k), sprintf(' %d km/h', kmh), 'FontSize', 9, 'Color', pal('dash'), 'VerticalAlignment', 'bottom'); end
+    if ~isempty(k)
+        text(ax, Rl(k), gl(k), sprintf(' %d km/h', kmh), 'FontSize', 9, 'Color', pal('dash'), 'VerticalAlignment', 'bottom');
+    end
 end
 if ~isempty(res.envG)
     h(2) = plot(ax, NaN, NaN, '-o', 'Color', pal('blue'), 'LineWidth', 2, 'MarkerFaceColor', pal('blue'));
@@ -26,7 +31,8 @@ if ~isempty(res.envG)
 end
 set(ax, 'XScale', 'log', 'XTick', [2 3 5 10 20 30 60], 'XTickLabel', {'2', '3', '5', '10', '20', '30', '60'});
 grid(ax, 'on');
-xlabel(ax, 'Corner radius (m, log scale)');  ylabel(ax, 'Lateral g');
+xlabel(ax, 'Corner radius (m, log scale)');
+ylabel(ax, 'Lateral g');
 fillIn(ax, h, res, P);
 setappdata(ax, 'gvsr', struct('rMax', P.rMax, 'hasEnv', ~isempty(res.envG), 'h', h));
 end
@@ -45,7 +51,8 @@ if ~isempty(res.envG)
     [gm, im] = max(res.envG);
     set(h(3), 'Position', [res.envR(im), gm + 0.06, 0], 'String', sprintf('%.2f g at %.1f m', gm, res.envR(im)));
 end
-xlim(ax, [2 P.rMax]);  ylim(ax, [0 1.6]);
+xlim(ax, [2 P.rMax]);
+ylim(ax, [0 1.6]);
 title(ax, {sprintf('Lateral g against corner radius: grip ceiling about %.2f g from 4 m to 10 m', res.gCeiling), ...
     'Grey: 0.1 s cornering samples. Blue: 95th percentile per radius band. Dashed: constant speed.'}, 'FontWeight', 'normal');
 end

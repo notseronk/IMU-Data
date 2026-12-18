@@ -15,7 +15,10 @@ progress = max(cummax(heading), 0);
 firstLap = find(progress < 360);
 [~, j] = max(abs(yawS(firstLap)));            % hardest turning in the first lap
 phase = mod(heading(firstLap(j)), 360);
-if nargin > 3 && ~isempty(k0), phase = mod(mean(heading(max(k0 - 1, 1):k0)), 360); end   % the cut fell between these samples
+% the cut fell between these samples
+if nargin > 3 && ~isempty(k0)
+    phase = mod(mean(heading(max(k0 - 1, 1):k0)), 360);
+end
 turns = floor((progress - phase) / 360);
 k = find(diff(turns) > 0) + 1;
 end

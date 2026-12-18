@@ -9,10 +9,18 @@ function res = imuSegment(prep, seg, P)
 %   seg.lapStarts  times (s) a lap starts at (set by Crop; optional)
 %   seg.lapLine  2 x 2 [lat lon; lat lon], the ends of a start/finish line.
 %                Empty = cut laps from the gyro heading.
-if nargin < 2 || isempty(seg), seg = struct(); end
+if nargin < 2 || isempty(seg)
+    seg = struct();
+end
 notes = {};
-t = prep.t;  v = prep.v;  vGnss = prep.vG;  yaw = prep.yaw;  yawS = prep.yawS;
-latG = prep.latG;  R = prep.R;  fs = prep.fs;
+t = prep.t;
+v = prep.v;
+vGnss = prep.vG;
+yaw = prep.yaw;
+yawS = prep.yawS;
+latG = prep.latG;
+R = prep.R;
+fs = prep.fs;
 
 % Step 4: runs, laps, and whether each lap is valid
 if isfield(seg, 'runs') && ~isempty(seg.runs)
@@ -27,18 +35,23 @@ nRuns = numel(runStart);
 runName = arrayfun(@(r) sprintf('Run %d', r), (1:nRuns)', 'UniformOutput', false);
 % names: hand-set runs keep theirs; otherwise only if the count matches
 given = {};
-if isfield(seg, 'runName'), given = seg.runName(:); end
+if isfield(seg, 'runName')
+    given = seg.runName(:);
+end
 if strcmp(runHow, 'set by hand') && numel(given) >= max([used; 0])
     given = given(used);
 elseif numel(given) ~= nRuns
     given = {};
 end
 for r = 1:numel(given)
-    if ~isempty(given{r}), runName{r} = char(given{r}); end
+    if ~isempty(given{r})
+        runName{r} = char(given{r});
+    end
 end
 notes{end + 1} = sprintf('Runs: %d, %s', nRuns, runHow);
 
-lineXY = [];  lapLine = [];
+lineXY = [];
+lapLine = [];
 if isfield(seg, 'lapLine') && ~isempty(seg.lapLine)
     if isempty(prep.posOrigin)
         notes{end + 1} = 'Lap line not used: this log has no GNSS position';
@@ -48,7 +61,9 @@ if isfield(seg, 'lapLine') && ~isempty(seg.lapLine)
     end
 end
 lapStarts = zeros(0, 1);
-if isfield(seg, 'lapStarts'), lapStarts = seg.lapStarts(:); end
+if isfield(seg, 'lapStarts')
+    lapStarts = seg.lapStarts(:);
+end
 [laps, runSel, lapFrac] = findLaps(t, yaw, yawS, v, runStart, runEnd, prep.posX, prep.posY, lineXY, P, lapStarts);
 [lapOf, lapClose, lapDist] = lapClosure(t, v, yaw, laps);
 lapValid = lapIsValid(laps, lapClose, lapDist, P);
@@ -112,7 +127,9 @@ notes = [prep.log(:); notes(:)];
 %           envR / envG (95th-percentile curve), gCeiling (g)
 % Other:  fs (Hz), clockOff / clockOK (logger time -> time of day), log, attTxt, rollGrad
 for q = {'throttle', 'brake', 'steering', 'vertG'}             % a session saved before these were read hasn't got them
-    if ~isfield(prep, q{1}), prep.(q{1}) = NaN(numel(t), 1); end
+    if ~isfield(prep, q{1})
+        prep.(q{1}) = NaN(numel(t), 1);
+    end
 end
 res = struct('t', t, 'v', v, 'vG', vGnss, 'vInv', prep.vInv, 'yaw', yaw, 'latG', latG, 'R', R, ...
     'runStart', runStart, 'runEnd', runEnd, 'runName', {runName}, 'runSel', runSel, ...

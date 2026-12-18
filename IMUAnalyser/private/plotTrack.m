@@ -10,13 +10,21 @@ function plotTrack(ax, res, r, lapNo, cKey)
 % lapNo = 0: the whole run instead. With GNSS position (most logs) both the
 % whole run and single laps are drawn by plotRunTrack; this dead-reckoned
 % version is only the fallback for a log without GNSS position.
-if nargin < 5, cKey = 'latAbs'; end
-if lapNo == 0 || ~isempty(res.posOrigin), plotRunTrack(ax, res, r, cKey, lapNo);  return; end
+if nargin < 5
+    cKey = 'latAbs';
+end
+if lapNo == 0 || ~isempty(res.posOrigin)
+    plotRunTrack(ax, res, r, cKey, lapNo);
+    return;
+end
 [LAP, CRN] = columnIndex();
 resetAx(ax);
 rows = find(res.laps(:, LAP.run) == r);
 kb = rows(res.laps(rows, LAP.num) == lapNo);          % row of the lap to draw
-if isempty(kb), title(ax, 'No lap'); return; end
+if isempty(kb)
+    title(ax, 'No lap');
+    return;
+end
 Lb = res.laps(kb, :);
 jb = Lb(LAP.startIdx):Lb(LAP.endIdx);
 [xb, yb] = deadReckon(res.t, res.v, res.yaw, jb);
@@ -52,14 +60,23 @@ for k = 1:size(C, 1)
     text(ax, xy(1, j) + 1.5, xy(2, j), sprintf('T%d\n%.1f m · %.0f km/h', C(k, CRN.turn), C(k, CRN.radius), C(k, CRN.apexKmh)), 'FontSize', 9, 'Tag', 'turnMarker');
 end
 % 10 m scale bar
-xr = [min(xy(1, :)) max(xy(1, :))];  yr = [min(xy(2, :)) max(xy(2, :))];
+xr = [min(xy(1, :)) max(xy(1, :))];
+yr = [min(xy(2, :)) max(xy(2, :))];
 plot(ax, xr(1) + [0 10], (yr(1) - 4) * [1 1], 'k-', 'LineWidth', 2);
 text(ax, xr(1) + 11, yr(1) - 4, '10 m', 'FontSize', 9);
-axis(ax, 'equal');  axis(ax, 'off');
-colormap(ax, cMap);  clim(ax, cLim);
-cb = colorbar(ax, 'eastoutside');  cb.Label.String = cLbl;
-tag = '';  if lapNo == res.bestLap(r), tag = 'best lap, '; end
-if ~res.lapValid(kb), tag = [tag 'MIS-CUT, ']; end
+axis(ax, 'equal');
+axis(ax, 'off');
+colormap(ax, cMap);
+clim(ax, cLim);
+cb = colorbar(ax, 'eastoutside');
+cb.Label.String = cLbl;
+tag = '';
+if lapNo == res.bestLap(r)
+    tag = 'best lap, ';
+end
+if ~res.lapValid(kb)
+    tag = [tag 'MIS-CUT, '];
+end
 top = sprintf('%s - lap %d (%s%.1f s, line closes to %.1f m)', ...
     res.runName{r}, lapNo, tag, Lb(LAP.time), res.lapClose(kb));
 turnKey = '. Labels: apex radius · speed';

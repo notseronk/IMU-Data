@@ -9,27 +9,40 @@ function [laps, runSel, lapFrac] = findLaps(t, yaw, yawS, v, runStart, runEnd, p
 % sample (runSel, 0 = parked), and how far round its lap each sample is
 % (lapFrac, 0-1 by distance).
 laps = zeros(0, 6);
-runSel = zeros(size(t));  lapFrac = NaN(size(t));
+runSel = zeros(size(t));
+lapFrac = NaN(size(t));
 for r = 1:numel(runStart)
     ii = (runStart(r):runEnd(r))';
     runSel(ii) = r;
     circles = skidpadLaps(t(ii), yaw(ii), v(ii), P);
     if ~isempty(circles)
-        from = ii(circles(:, 1));  to = ii(circles(:, 2));
-        tFrom = t(from);  tTo = t(to);  src = 3 + (circles(:, 3) < 0);
+        from = ii(circles(:, 1));
+        to = ii(circles(:, 2));
+        tFrom = t(from);
+        tTo = t(to);
+        src = 3 + (circles(:, 3) < 0);
     elseif ~isempty(lineXY) && mean(isfinite(px(ii))) > 0.9
         [k, tEdge] = lineCrossings(t(ii), px(ii), py(ii), lineXY, P.lapMinS);
-        from = ii(k(1:end - 1));  to = ii(k(2:end));
-        tFrom = tEdge(1:end - 1);  tTo = tEdge(2:end);  src = repmat(2, numel(from), 1);
+        from = ii(k(1:end - 1));
+        to = ii(k(2:end));
+        tFrom = tEdge(1:end - 1);
+        tTo = tEdge(2:end);
+        src = repmat(2, numel(from), 1);
     else
         k0 = [];
         if nargin > 10
             t0 = min(lapStarts(lapStarts >= t(ii(1)) & lapStarts <= t(ii(end))));
-            if ~isempty(t0), k0 = find(t(ii) >= t0 - 1e-6, 1); end
+            if ~isempty(t0)
+                k0 = find(t(ii) >= t0 - 1e-6, 1);
+            end
         end
         k = gyroLapEdges(t(ii), yaw(ii), yawS(ii), k0);
-        from = ii(k(1:end - 1));  to = ii(k(2:end));                % each lap ends where the next starts
-        tFrom = t(from);  tTo = t(to);  src = ones(numel(from), 1);
+        % each lap ends where the next starts
+        from = ii(k(1:end - 1));
+        to = ii(k(2:end));
+        tFrom = t(from);
+        tTo = t(to);
+        src = ones(numel(from), 1);
     end
     for q = 1:numel(from)
         % row = [run, lap number, start sample, end sample, lap time, how cut]

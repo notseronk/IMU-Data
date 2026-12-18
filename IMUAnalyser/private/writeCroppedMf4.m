@@ -8,23 +8,36 @@ function [nWritten, skipped, cancelled] = writeCroppedMf4(src, out, CG, runs, pr
 % to cancel, which deletes the part-written file.
 % nWritten: groups written. skipped: groups that could not be copied, as
 % 'name (reason)'. cancelled: true if progress asked to stop.
-nWritten = 0;  skipped = {};  cancelled = false;
+nWritten = 0;
+skipped = {};
+cancelled = false;
 % time to keep, overlapping windows joined
 K = sortrows([runs(:, 1) - 60, runs(:, 2) + 30]);
 for q = size(K, 1):-1:2
-    if K(q, 1) <= K(q - 1, 2), K(q - 1, 2) = max(K(q - 1, 2), K(q, 2));  K(q, :) = []; end
+    if K(q, 1) <= K(q - 1, 2)
+        K(q - 1, 2) = max(K(q - 1, 2), K(q, 2));
+        K(q, :) = [];
+    end
 end
 nG = height(CG);
 warnState = warning('off', 'all');      % mdfRead's notes on mixed raw/physical values
 restoreWarnings = onCleanup(@() warning(warnState));
-if isfile(out), delete(out); end
+if isfile(out)
+    delete(out);
+end
 info = mdfInfo(src);
-try info.Comment = sprintf('Cropped by IMU Analyser from %s', src); catch, end
+try
+    info.Comment = sprintf('Cropped by IMU Analyser from %s', src);
+catch
+end
 mdfCreate(out, FileInfo=info);
 for gi = 1:nG
     if progress((gi - 1) / nG, sprintf('Channel group %d of %d: %s', gi, nG, string(CG.AcquisitionName(gi))))
-        if isfile(out), delete(out); end
-        cancelled = true;  return;
+        if isfile(out)
+            delete(out);
+        end
+        cancelled = true;
+        return;
     end
     try
         % read only from the first kept window to the last (mdfRead is
@@ -37,15 +50,22 @@ for gi = 1:nG
         T = C{1};
         tt = seconds(T.Properties.RowTimes);
         in = false(size(tt));
-        for q = 1:size(K, 1), in = in | (tt >= K(q, 1) & tt <= K(q, 2)); end
+        for q = 1:size(K, 1)
+            in = in | (tt >= K(q, 1) & tt <= K(q, 2));
+        end
         if ~any(in), continue; end
         T = T(in, :);
         cp = properties(T.Properties.CustomProperties);
-        if ~isempty(cp), T = rmprop(T, cp); end
+        if ~isempty(cp)
+            T = rmprop(T, cp);
+        end
         T = mdfAddChannelGroupMetadata(T);
         for p = ["AcquisitionName" "Comment" "SourceName" "SourcePath" "SourceComment"]
             if ismember(p, CG.Properties.VariableNames)
-                val = string(CG.(p)(gi));  if ismissing(val), val = ""; end
+                val = string(CG.(p)(gi));
+                if ismissing(val)
+                    val = "";
+                end
                 T.Properties.CustomProperties.("ChannelGroup" + p) = val;
             end
         end

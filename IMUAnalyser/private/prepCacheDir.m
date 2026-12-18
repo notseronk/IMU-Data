@@ -12,6 +12,8 @@
 
 function d = prepCacheDir()
 base = getenv('LOCALAPPDATA');
-if isempty(base), base = tempdir; end
+if isempty(base)
+    base = tempdir;
+end
 d = fullfile(base, 'IMUAnalyser', 'cache');
 end

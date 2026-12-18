@@ -27,7 +27,10 @@ for r = find(bestLap > 0)'
         D(D >= P.cornerMatchFrac) = Inf;
         for n = 1:size(ref, 1)
             [dm, j] = min(D(:, n));
-            if isfinite(dm), corners(kk(j), CRN.turn) = n;  D(j, :) = Inf; end
+            if isfinite(dm)
+                corners(kk(j), CRN.turn) = n;
+                D(j, :) = Inf;
+            end
         end
     end
 end

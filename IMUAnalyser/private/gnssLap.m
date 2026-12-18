@@ -8,8 +8,11 @@ if isempty(h.hi) || ~isvalid(h.hi), return; end
 r = res.laps(q, LAP.run);
 run = getappdata(h.same, 'run');
 if isempty(run) || run.r ~= r
-    jj = res.runStart(r):10:res.runEnd(r);  jj = jj(isfinite(res.posX(jj)));
-    x = res.posX(jj);  y = res.posY(jj);  v = res.vG(jj) * 3.6;
+    jj = res.runStart(r):10:res.runEnd(r);
+    jj = jj(isfinite(res.posX(jj)));
+    x = res.posX(jj);
+    y = res.posY(jj);
+    v = res.vG(jj) * 3.6;
     run = struct('r', r, 'lim', [], 'clim', []);
     if ~isempty(jj)
         run.lim = [pctile(x, 1), pctile(x, 99), pctile(y, 1), pctile(y, 99)];
@@ -25,12 +28,22 @@ if isempty(run) || run.r ~= r
     set(h.same, 'XData', x, 'YData', y);
     setappdata(h.same, 'run', run);
 end
-if nargin < 5, moveView = true; end
-miscut = '';  if ~res.lapValid(q), miscut = ', mis-cut'; end
+if nargin < 5
+    moveView = true;
+end
+miscut = '';
+if ~res.lapValid(q)
+    miscut = ', mis-cut';
+end
 t = res.t(res.laps(q, [LAP.startIdx, LAP.endIdx]));
 gnssHighlight(h, ax, res, [], t(:)', {sprintf('%s lap %d: %.2f s%s', res.runName{r}, res.laps(q, LAP.num), res.laps(q, LAP.time), miscut), ...
     'By speed; green = start of lap'}, true);
 if ~moveView, return; end
-if ~isempty(run.lim), xlim(ax, run.lim(1:2));  ylim(ax, run.lim(3:4)); end
-if ~isempty(run.clim) && diff(run.clim) > 0, clim(ax, run.clim); end
+if ~isempty(run.lim)
+    xlim(ax, run.lim(1:2));
+    ylim(ax, run.lim(3:4));
+end
+if ~isempty(run.clim) && diff(run.clim) > 0
+    clim(ax, run.clim);
+end
 end

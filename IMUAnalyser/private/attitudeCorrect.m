@@ -17,8 +17,11 @@ function att = attitudeCorrect(t, A, G, gyroBias, up, ey, v, fs, nS, gain)
 % specific force, which at rest or with the manoeuvring acceleration
 % removed points straight up. Roll and pitch follow from u, and the level
 % frame (x forward along the heading, z up) is built from u directly.
-if nargin < 10 || isempty(gain), gain = 0.001; end
-ex  = cross(ey, up);  ex = ex / norm(ex);
+if nargin < 10 || isempty(gain)
+    gain = 0.001;
+end
+ex  = cross(ey, up);
+ex = ex / norm(ex);
 Rsv = [ex; ey; up];                          % sensor -> vehicle (x fwd, y left, z up)
 f = A * Rsv';                                % specific force, vehicle axes (m/s^2)
 w = deg2rad((G - gyroBias) * Rsv');          % angular rate, vehicle axes (rad/s)
@@ -31,7 +34,8 @@ aK = [gradient(vs, t), vs .* movmean(w(:, 3), nS), zeros(size(vs))];
 dec = max(1, round(fs / 25));
 n   = floor(size(f, 1) / dec) * dec;
 blk = @(x) squeeze(mean(reshape(x(1:n, :), dec, n / dec, []), 1));
-fb = blk(f - aK);  wb = blk(w);
+fb = blk(f - aK);
+wb = blk(w);
 tb = mean(reshape(t(1:n), dec, []), 1)';
 nb = size(fb, 1);
 k  = gain * dec;                             % gain per (25 Hz) step
@@ -48,33 +52,57 @@ mAcc = vecnorm(fb, 2, 2);
 steady = abs(mAcc - g0) <= 0.1 & all(abs(wb - [0 0 0; wb(1:end - 1, :)]) <= 0.01, 2);
 an = fb ./ max(mAcc, eps);                   % measured up direction
 U  = zeros(nb, 3);
-u1 = 0;  u2 = 0;  u3 = 1;                    % start level, as complementaryFilter does
-b1 = 0;  b2 = 0;  b3 = 0;                    % gyro bias (rad/s)
+% start level, as complementaryFilter does
+u1 = 0;
+u2 = 0;
+u3 = 1;
+% gyro bias (rad/s)
+b1 = 0;
+b2 = 0;
+b3 = 0;
 h  = dt(1);
 for i = 1:nb
-    w1 = wb(i, 1);  w2 = wb(i, 2);  w3 = wb(i, 3);
+    w1 = wb(i, 1);
+    w2 = wb(i, 2);
+    w3 = wb(i, 3);
     if steady(i) && abs(w1 - b1) <= 0.2 && abs(w2 - b2) <= 0.2 && abs(w3 - b3) <= 0.2
-        b1 = b1 + 0.01 * (w1 - b1);  b2 = b2 + 0.01 * (w2 - b2);  b3 = b3 + 0.01 * (w3 - b3);
+        b1 = b1 + 0.01 * (w1 - b1);
+        b2 = b2 + 0.01 * (w2 - b2);
+        b3 = b3 + 0.01 * (w3 - b3);
     end
     % gyro: rotate u by -(w - bias)*dt (Rodrigues, exact for a constant rate)
-    t1 = (w1 - b1) * h;  t2 = (w2 - b2) * h;  t3 = (w3 - b3) * h;
+    t1 = (w1 - b1) * h;
+    t2 = (w2 - b2) * h;
+    t3 = (w3 - b3) * h;
     a = sqrt(t1 * t1 + t2 * t2 + t3 * t3);
     if a > 0
-        k1 = -t1 / a;  k2 = -t2 / a;  k3 = -t3 / a;
-        c = cos(a);  s = sin(a);  d = (k1 * u1 + k2 * u2 + k3 * u3) * (1 - c);
+        k1 = -t1 / a;
+        k2 = -t2 / a;
+        k3 = -t3 / a;
+        c = cos(a);
+        s = sin(a);
+        d = (k1 * u1 + k2 * u2 + k3 * u3) * (1 - c);
         n1 = u1 * c + (k2 * u3 - k3 * u2) * s + k1 * d;
         n2 = u2 * c + (k3 * u1 - k1 * u3) * s + k2 * d;
         n3 = u3 * c + (k1 * u2 - k2 * u1) * s + k3 * d;
-        u1 = n1;  u2 = n2;  u3 = n3;
+        u1 = n1;
+        u2 = n2;
+        u3 = n3;
     end
     % accelerometer: pull towards the measured direction
     g = kAcc(i);
     if g > 0
-        u1 = (1 - g) * u1 + g * an(i, 1);  u2 = (1 - g) * u2 + g * an(i, 2);  u3 = (1 - g) * u3 + g * an(i, 3);
+        u1 = (1 - g) * u1 + g * an(i, 1);
+        u2 = (1 - g) * u2 + g * an(i, 2);
+        u3 = (1 - g) * u3 + g * an(i, 3);
     end
     r = sqrt(u1 * u1 + u2 * u2 + u3 * u3);
-    u1 = u1 / r;  u2 = u2 / r;  u3 = u3 / r;
-    U(i, 1) = u1;  U(i, 2) = u2;  U(i, 3) = u3;
+    u1 = u1 / r;
+    u2 = u2 / r;
+    u3 = u3 / r;
+    U(i, 1) = u1;
+    U(i, 2) = u2;
+    U(i, 3) = u3;
 end
 % back to the full rate
 U = interp1(tb, U, t, 'linear', 'extrap');

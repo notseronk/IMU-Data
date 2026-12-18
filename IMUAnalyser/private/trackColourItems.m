@@ -27,5 +27,6 @@ ok(ismember(L(:, 1), {'roll', 'pitch'})) = any(isfinite(res.roll));
 for q = {'thr', 'throttle';  'brk', 'brake';  'str', 'steering';  'vert', 'vertG'}'
     ok(strcmp(L(:, 1), q{1})) = isfield(res, q{2}) && any(isfinite(res.(q{2})));
 end
-items = L(ok, 2)';  keys = L(ok, 1)';
+items = L(ok, 2)';
+keys = L(ok, 1)';
 end

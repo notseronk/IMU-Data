@@ -10,7 +10,8 @@ minLen = round(P.cornerMinS * fs);
 for dirn = [1 -1]                                 % 1 = left, -1 = right
     inCorner = dirn * yawS > P.yawMinCorner & v > P.vMin & runSel > 0;
     d = diff([0; inCorner; 0]);
-    cStart = find(d == 1);  cEnd = find(d == -1) - 1;
+    cStart = find(d == 1);
+    cEnd = find(d == -1) - 1;
     for k = 1:numel(cStart)
         ii = cStart(k):cEnd(k);
         if numel(ii) < minLen || all(isnan(R(ii))) || max(abs(latG(ii))) < P.cornerMinG, continue; end

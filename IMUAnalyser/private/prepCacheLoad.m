@@ -11,6 +11,10 @@ try
     touchFile(f);                                    % mark as recently used
 catch
     data = [];
-    try delete(f); catch, end                       % unreadable: drop it
+    % unreadable: drop it
+    try
+        delete(f);
+    catch
+    end
 end
 end

@@ -4,12 +4,17 @@ function [h, txt] = drawRollFit(ax, x, y, col, zeroAll)
 % slope through the given roll zero, dashed. Otherwise nothing is drawn
 % (h is an empty line, so it can still have a legend entry).
 [slope, offset] = fitRollGradient(x, y, true(size(x)), 30);   % 30 samples = 3 s at 10 Hz
-style = '-';  txt = sprintf('%.2f deg/g', slope);
+style = '-';
+txt = sprintf('%.2f deg/g', slope);
 if isnan(slope)
     use = abs(x) > 0.2 & ~isnan(y);
     if nnz(use) > 30
-        xu = x(use);  slope = sum(xu .* (y(use) - zeroAll)) / sum(xu .^ 2);   % least squares through the zero
-        offset = zeroAll;  style = '--';  txt = sprintf('%.2f deg/g (one way only)', slope);
+        % least squares through the zero
+        xu = x(use);
+        slope = sum(xu .* (y(use) - zeroAll)) / sum(xu .^ 2);
+        offset = zeroAll;
+        style = '--';
+        txt = sprintf('%.2f deg/g (one way only)', slope);
     else
         txt = 'not fitted: needs >= 3 s of firm cornering';
     end

@@ -11,8 +11,14 @@ function corners = nameCornersByPlace(corners, r, posX, posY)
 k = find(corners(:, CRN.run) == r);
 k = k(isfinite(posX(corners(k, CRN.apexIdx))));
 if isempty(k), return; end
-k = sortrows([corners(k, CRN.apexIdx), k]);  k = k(:, 2);   % time order
-cx = zeros(0, 1);  cy = cx;  cdir = cx;  cn = cx;              % centre, direction, passes
+% time order
+k = sortrows([corners(k, CRN.apexIdx), k]);
+k = k(:, 2);
+% centre, direction, passes
+cx = zeros(0, 1);
+cy = cx;
+cdir = cx;
+cn = cx;
 member = zeros(numel(k), 1);
 for i = 1:numel(k)
     a = corners(k(i), CRN.apexIdx);
@@ -20,8 +26,11 @@ for i = 1:numel(k)
     d(cdir ~= corners(k(i), CRN.dir)) = Inf;
     [dm, c] = min(d);
     if isempty(dm) || dm > 6
-        cx(end + 1, 1) = posX(a);  cy(end + 1, 1) = posY(a);  %#ok<AGROW>
-        cdir(end + 1, 1) = corners(k(i), CRN.dir);  cn(end + 1, 1) = 0;  c = numel(cx); %#ok<AGROW>
+        cx(end + 1, 1) = posX(a); %#ok<AGROW>
+        cy(end + 1, 1) = posY(a); %#ok<AGROW>
+        cdir(end + 1, 1) = corners(k(i), CRN.dir); %#ok<AGROW>
+        cn(end + 1, 1) = 0; %#ok<AGROW>
+        c = numel(cx);
     end
     cn(c) = cn(c) + 1;                                  % running mean of the centre
     cx(c) = cx(c) + (posX(a) - cx(c)) / cn(c);
@@ -29,8 +38,11 @@ for i = 1:numel(k)
     member(i) = c;
 end
 named = cn >= 2;
-if ~any(named), named = true(size(cn)); end
+if ~any(named)
+    named = true(size(cn));
+end
 order = unique(member(named(member)), 'stable');       % clusters in order first reached
-turnNo = zeros(size(cn));  turnNo(order) = 1:numel(order);
+turnNo = zeros(size(cn));
+turnNo(order) = 1:numel(order);
 corners(k, CRN.turn) = turnNo(member);
 end

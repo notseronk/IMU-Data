@@ -14,9 +14,13 @@ n = numel(t);
 z = gyro * up';                                 % raw rate about the vertical axis, deg/s
 cs = [0; cumsum(z .* still)];                   % running sums over parked samples only
 cn = [0; cumsum(double(still))];
-tg = (t(1):60:t(end))';  if tg(end) < t(end), tg(end + 1) = t(end); end
+tg = (t(1):60:t(end))';
+if tg(end) < t(end)
+    tg(end + 1) = t(end);
+end
 idx = @(x) min(max(round(interp1(t, (1:n)', x, 'nearest', 'extrap')), 1), n);
-i0 = idx(tg - halfWin);  i1 = idx(tg + halfWin);
+i0 = idx(tg - halfWin);
+i1 = idx(tg + halfWin);
 cnt = cn(i1 + 1) - cn(i0);
 local = (cs(i1 + 1) - cs(i0)) ./ max(cnt, 1);
 local(cnt < 30 * fs) = NaN;                     % need >= 30 s parked in the window

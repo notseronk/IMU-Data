@@ -5,8 +5,13 @@ raw = double(sig.spd.d(:, 1));
 scale = P.gnssSpeedScale;
 if isnan(scale)
     % 2026 DBC logs mm/s, 2025 decode logs m/s: values above 200 can only be mm/s
-    sorted = sort(raw);  p99 = sorted(max(1, round(0.99 * numel(sorted))));
-    if p99 > 200, scale = 0.001; else, scale = 1; end
+    sorted = sort(raw);
+    p99 = sorted(max(1, round(0.99 * numel(sorted))));
+    if p99 > 200
+        scale = 0.001;
+    else
+        scale = 1;
+    end
     notes{end + 1} = sprintf('GNSS speed units: auto-detected x%g to m/s', scale);
 end
 v = raw * scale;

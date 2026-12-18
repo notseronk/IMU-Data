@@ -6,8 +6,10 @@ reset(ds);
 try
     T = preview(ds);
 catch
-    old = ds.ReadSize;  ds.ReadSize = 10;
-    T = read(ds);  ds.ReadSize = old;
+    old = ds.ReadSize;
+    ds.ReadSize = 10;
+    T = read(ds);
+    ds.ReadSize = old;
 end
 reset(ds);
 vars = T.Properties.VariableNames;

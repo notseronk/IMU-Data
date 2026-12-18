@@ -4,6 +4,9 @@ function [rng, kept, n] = wholeLapEnds(res, prep, P, seg, rng)
 % the cropped run is cut into laps again (see safeLapEnds).
 % n = 0, and rng as it was, if there is no valid lap inside.
 [want, t1] = lapsInside(res, rng);
-n = numel(want);  kept = 0;
-if n > 0, [rng, kept] = safeLapEnds(prep, P, seg, want, [min(want), max(t1)], rng, [true true]); end
+n = numel(want);
+kept = 0;
+if n > 0
+    [rng, kept] = safeLapEnds(prep, P, seg, want, [min(want), max(t1)], rng, [true true]);
+end
 end

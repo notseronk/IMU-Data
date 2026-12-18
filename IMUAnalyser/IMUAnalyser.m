@@ -604,7 +604,10 @@ end
         % Open the file, find the channel groups, and analyse straight away
         % if every required channel was found. A .imusession opens as saved.
         [~, ~, ext] = fileparts(f);
-        if strcmpi(ext, '.imusession'), openSession(f);  return; end
+        if strcmpi(ext, '.imusession')
+            openSession(f);
+            return;
+        end
         dlg = uiprogressdlg(fig, 'Title', 'Opening file', 'Message', 'Reading channel groups...', 'Indeterminate', 'on');
         cleanup = onCleanup(@() close(dlg));
         try
@@ -614,7 +617,11 @@ end
             uialert(fig, sprintf('Could not open the file with mdfDatastore:\n%s', err.message), 'Open failed');
             return;
         end
-        S.file = f;  S.session = '';  S.cache = containers.Map();  S.res = [];  S.prep = [];
+        S.file = f;
+        S.session = '';
+        S.cache = containers.Map();
+        S.res = [];
+        S.prep = [];
         [S.seg, S.splitNote, savedTabs] = loadSplits(f);
         resetForNewFile();
         restoreTabs(savedTabs);
@@ -624,7 +631,8 @@ end
         % cached too (reading a preview of every group takes a while)
         mc = prepCacheLoad(struct('file', f, 'what', 'channel groups'));
         if isstruct(mc) && isfield(mc, 'M') && size(mc.M, 1) == size(ROLES, 1)
-            mapTable.Data = mc.M;  S.groupList = mc.groupList;
+            mapTable.Data = mc.M;
+            S.groupList = mc.groupList;
         else
             [mapTable.Data, S.groupList] = detectGroups(S.ds, ROLES);
             prepCacheSave(struct('file', f, 'what', 'channel groups'), struct('M', {mapTable.Data}, 'groupList', {S.groupList}));
@@ -646,13 +654,25 @@ end
     end
 
     function resetForNewFile()
-        if ~isempty(tool.kind), endTool(''); end
-        S.sel = zeros(1, 0);  S.selGroup = '';  S.view = [];  tlState.xl = [];  lineDraw.step = 0;  mapState.view = [];
-        S.handKey = zeros(1, 0);  S.handVal = zeros(1, 0);
-        editHist.undo = {};  editHist.redo = {};
+        if ~isempty(tool.kind)
+            endTool('');
+        end
+        S.sel = zeros(1, 0);
+        S.selGroup = '';
+        S.view = [];
+        tlState.xl = [];
+        lineDraw.step = 0;
+        mapState.view = [];
+        S.handKey = zeros(1, 0);
+        S.handVal = zeros(1, 0);
+        editHist.undo = {};
+        editHist.redo = {};
         for k = 1:numel(plotTabs)
-            plotTabs(k).cfg.runs = zeros(0, 2);  plotTabs(k).view = [];
-            if isnumeric(plotTabs(k).cfg.lap), plotTabs(k).cfg.lap = 'all'; end
+            plotTabs(k).cfg.runs = zeros(0, 2);
+            plotTabs(k).view = [];
+            if isnumeric(plotTabs(k).cfg.lap)
+                plotTabs(k).cfg.lap = 'all';
+            end
         end
         clearScreen();
         setDirty(false);
@@ -661,16 +681,27 @@ end
     function clearScreen()
         % Take the previous log off every tab, so that nothing of it is left
         % under the new file's name if the new one can't be analysed
-        S.stale = [];  tlState.h = [];  mapState.h = [];  mapState.raw = [];  mapState.fit = [];  mapState.stale = false;
+        S.stale = [];
+        tlState.h = [];
+        mapState.h = [];
+        mapState.raw = [];
+        mapState.fit = [];
+        mapState.stale = false;
         set([exportBtn popBtn saveBtn saveAsBtn], 'Enable', 'off');
         statusLbl.Text = 'Not analysed yet.';
-        showSelected();  setEditorButtons();
+        showSelected();
+        setEditorButtons();
         if isempty(tree.Children), return; end           % nothing on screen
         delete(tree.Children);
-        for ax = [axTl axMap axTrack axGR axApex axLaps axGG axRoll], resetAx(ax); end
-        lapTable.Data = [];  cornTable.Data = [];  cfCount.Text = '';
+        for ax = [axTl axMap axTrack axGR axApex axLaps axGG axRoll]
+            resetAx(ax);
+        end
+        lapTable.Data = [];
+        cornTable.Data = [];
+        cfCount.Text = '';
         for k = 1:numel(plotTabs)
-            delete(plotTabs(k).h.panel.Children);  setappdata(plotTabs(k).h.panel, 'plotXY', []);
+            delete(plotTabs(k).h.panel.Children);
+            setappdata(plotTabs(k).h.panel, 'plotXY', []);
         end
     end
 
@@ -686,10 +717,14 @@ end
             try
                 S.ds = mdfDatastore(S.file);
             catch err
-                uialert(fig, sprintf('Could not open %s:\n%s', S.file, err.message), 'Open failed');  return;
+                uialert(fig, sprintf('Could not open %s:\n%s', S.file, err.message), 'Open failed');
+                return;
             end
             new = strcmp(mapTable.Data(:, 5), '-');         % channels the app didn't read when the session was saved
-            if any(new), [M, S.groupList] = detectGroups(S.ds, ROLES);  mapTable.Data(new, :) = M(new, :); end
+            if any(new)
+                [M, S.groupList] = detectGroups(S.ds, ROLES);
+                mapTable.Data(new, :) = M(new, :);
+            end
         end
         if isempty(S.ds), return; end
         P = getSettings();
@@ -705,7 +740,9 @@ end
         dlg = uiprogressdlg(fig, 'Title', 'Analysing', 'Message', 'Reading channels...');
         cleanup = onCleanup(@() close(dlg));
         M = mapTable.Data;
-        oldP = S.P;  oldPrep = S.prep;          % put back if this fails: the results on screen came from them
+        % put back if this fails: the results on screen came from them
+        oldP = S.P;
+        oldPrep = S.prep;
         S.P = P;
         % The slow half (reading channels, levelling, roll/pitch filter) gives
         % the same answer for the same log, mapping and settings: use the
@@ -713,19 +750,34 @@ end
         cacheKey = struct('file', S.file, 'map', {M(:, 1:4)}, 'P', S.P);
         prep = prepCacheLoad(cacheKey);
         if ~isempty(prep)
-            dlg.Message = 'Using the prepared data cached for this log and these settings...';  dlg.Value = 0.85;
+            dlg.Message = 'Using the prepared data cached for this log and these settings...';
+            dlg.Value = 0.85;
             S.prep = prep;
         else
-            if ~readAndPrepare(), S.P = oldP;  S.prep = oldPrep;  return; end
+            if ~readAndPrepare()
+                S.P = oldP;
+                S.prep = oldPrep;
+                return;
+            end
             dlg.Message = 'Saving to the cache...';
             prepCacheSave(cacheKey, S.prep);
         end
         useSavedHandTimes();
-        if ~isempty(tool.kind), endTool(''); end
-        dlg.Message = 'Drawing plots...';  dlg.Value = 0.95;
-        if ~runSegment(selIntervals()), S.P = oldP;  S.prep = oldPrep;  return; end
+        if ~isempty(tool.kind)
+            endTool('');
+        end
+        dlg.Message = 'Drawing plots...';
+        dlg.Value = 0.95;
+        if ~runSegment(selIntervals())
+            S.P = oldP;
+            S.prep = oldPrep;
+            return;
+        end
         fileLoaded();
-        if reanalysis && ~isempty(S.session), setDirty(true); end   % new settings go into the session
+        % new settings go into the session
+        if reanalysis && ~isempty(S.session)
+            setDirty(true);
+        end
         showTab(tabRuns);
 
         function ok = readAndPrepare()
@@ -733,7 +785,8 @@ end
         ok = false;
         sig = struct();
         for k = 1:size(ROLES, 1)
-            roleName = ROLES{k, 1};  isRequired = ROLES{k, 4};
+            roleName = ROLES{k, 1};
+            isRequired = ROLES{k, 4};
             dlg.Value = 0.8 * (k - 1) / size(ROLES, 1);
             dlg.Message = sprintf('Reading %s...', roleName);
             grp = M{k, 3};
@@ -741,25 +794,30 @@ end
             if isempty(grp) || isnan(grp)
                 if isRequired
                     delete(cleanup);
-                    uialert(fig, sprintf('No group set for %s.', roleName), 'Missing channel');  return;
+                    uialert(fig, sprintf('No group set for %s.', roleName), 'Missing channel');
+                    return;
                 end
-                sig.(ROLE_FIELDS{k}) = [];  continue;
+                sig.(ROLE_FIELDS{k}) = [];
+                continue;
             end
             try
                 sig.(ROLE_FIELDS{k}) = readRole(S.file, S.ds, S.cache, grp, names);
                 M{k, 5} = 'ok';
             catch err
-                M{k, 5} = 'error';  mapTable.Data = M;
+                M{k, 5} = 'error';
+                mapTable.Data = M;
                 if isRequired
                     delete(cleanup);
-                    uialert(fig, err.message, sprintf('Could not read %s', roleName));  return;
+                    uialert(fig, err.message, sprintf('Could not read %s', roleName));
+                    return;
                 end
                 sig.(ROLE_FIELDS{k}) = [];
             end
         end
         mapTable.Data = M;
 
-        dlg.Message = 'Levelling IMU and correcting roll/pitch...';  dlg.Value = 0.8;
+        dlg.Message = 'Levelling IMU and correcting roll/pitch...';
+        dlg.Value = 0.8;
         try
             S.prep = imuPrepare(sig, S.P);
         catch err
@@ -772,7 +830,10 @@ end
     end
 
     function fileLoaded()
-        exportBtn.Enable = 'on';  popBtn.Enable = 'on';  saveBtn.Enable = 'on';  saveAsBtn.Enable = 'on';
+        exportBtn.Enable = 'on';
+        popBtn.Enable = 'on';
+        saveBtn.Enable = 'on';
+        saveAsBtn.Enable = 'on';
         analyseBtn.Enable = ~isempty(S.ds) || isfile(S.file);
     end
 
@@ -782,7 +843,8 @@ end
         H = S.seg.hand;
         if isempty(H) || isempty(S.prep), return; end
         k = interp1(S.prep.t, 1:numel(S.prep.t), H(:, 1), 'nearest', 'extrap');
-        S.handKey = k(:)';  S.handVal = H(:, 2)';
+        S.handKey = k(:)';
+        S.handVal = H(:, 2)';
         S.seg.hand = zeros(0, 2);
     end
 
@@ -792,25 +854,35 @@ end
         % Afterwards the runs overlapping the time ranges selT are selected
         % (empty = the whole session).
         seg = S.seg;
-        if ~seg.manual, seg.runs = []; end      % not split yet: one run per logged stretch
+        % not split yet: one run per logged stretch
+        if ~seg.manual
+            seg.runs = [];
+        end
         try
             res = imuSegment(S.prep, seg, S.P);
         catch err
             uialert(fig, sprintf('Analysis failed:\n%s', err.message), 'Analysis failed');
-            ok = false;  return;
+            ok = false;
+            return;
         end
         ok = true;
-        if ~isempty(S.splitNote), res.log{end + 1} = S.splitNote; end
+        if ~isempty(S.splitNote)
+            res.log{end + 1} = S.splitNote;
+        end
         if seg.manual && numel(res.runName) < size(seg.runs, 1)
             edMsg.Text = sprintf(['%d run(s) dropped: no logged data in that stretch (logger off - grey on the timeline), ', ...
                 'or less than 1 s long.'], size(seg.runs, 1) - numel(res.runName));
         end
         % default names follow the run order ("Run 3" stays the 3rd run)
         for r = 1:numel(res.runName)
-            if ~isempty(regexp(res.runName{r}, '^Run \d+$', 'once')), res.runName{r} = sprintf('Run %d', r); end
+            if ~isempty(regexp(res.runName{r}, '^Run \d+$', 'once'))
+                res.runName{r} = sprintf('Run %d', r);
+            end
         end
         S.res = res;
-        S.viewKeys = {};  S.viewVals = {};     % remembered views belong to the old runs
+        % remembered views belong to the old runs
+        S.viewKeys = {};
+        S.viewVals = {};
         S.resVer = S.resVer + 1;               % tells the map it needs a full redraw
         % the editor works on the runs as they came out (trimmed, in order)
         S.seg.runs = [res.t(res.runStart), res.t(res.runEnd)];
@@ -832,11 +904,20 @@ end
         end
         if ~isempty(S.selGroup)
             members = find(strcmp(S.seg.group, S.selGroup))';
-            if isempty(members), S.selGroup = ''; else, S.sel = members; end
+            if isempty(members)
+                S.selGroup = '';
+            else
+                S.sel = members;
+            end
         end
         refreshAll();
-        how = 'one per logged stretch';  if res.runsByHand, how = 'set by hand'; end
-        if ~isempty(res.lapLine), how = [how ', laps at lap line']; end
+        how = 'one per logged stretch';
+        if res.runsByHand
+            how = 'set by hand';
+        end
+        if ~isempty(res.lapLine)
+            how = [how ', laps at lap line'];
+        end
         statusLbl.Text = sprintf('%d runs (%s), %d laps (%d valid), %d corner passes.', numel(res.runName), how, ...
             size(res.laps, 1), nnz(res.lapValid), size(res.corners, 1));
     end
@@ -856,12 +937,15 @@ end
     function onClearCache()
         [n, bytes] = prepCacheClear(true);
         if n == 0
-            uialert(setFig, 'The cache is already empty.', 'Clear cache', 'Icon', 'info');  return;
+            uialert(setFig, 'The cache is already empty.', 'Clear cache', 'Icon', 'info');
+            return;
         end
         ans1 = uiconfirm(setFig, sprintf(['Delete %d cached file(s), %.0f MB, from\n%s?\n\nNothing else is affected: ', ...
             'each log is prepared again (slower) the next time it is opened.'], n, bytes / 1e6, prepCacheDir()), ...
             'Clear cache', 'Options', {'Delete', 'Cancel'}, 'DefaultOption', 2, 'CancelOption', 2);
-        if strcmp(ans1, 'Delete'), prepCacheClear(false); end
+        if strcmp(ans1, 'Delete')
+            prepCacheClear(false);
+        end
     end
 
     function P = getSettings()
@@ -870,8 +954,12 @@ end
         P = struct();
         for k = 1:size(SETTINGS, 1)
             val = D{k, 2};
-            if ischar(val) || isstring(val), val = str2double(val); end
-            if isempty(val), val = NaN; end
+            if ischar(val) || isstring(val)
+                val = str2double(val);
+            end
+            if isempty(val)
+                val = NaN;
+            end
             P.(SETTINGS{k, 1}) = val;
         end
         P.speedSource = speedDrop.Value;   % 'wheel' or 'gnss'
@@ -881,12 +969,23 @@ end
     % ---- 3.3 Saving and opening: Save, Save as, sessions, split files, cropped MF4 ----
     function setDirty(tf)
         S.dirty = tf;
-        if ~isempty(S.session), [~, nm, ext] = fileparts(S.session);
-        elseif ~isempty(S.file), [~, nm, ext] = fileparts(S.file);
-        else, nm = '';  ext = '';
+        if ~isempty(S.session)
+            [~, nm, ext] = fileparts(S.session);
+        elseif ~isempty(S.file)
+            [~, nm, ext] = fileparts(S.file);
+        else
+            nm = '';
+            ext = '';
         end
-        star = '';  if tf, star = ' *'; end
-        if isempty(nm), fig.Name = 'IMU Analyser'; else, fig.Name = ['IMU Analyser - ' nm ext star]; end
+        star = '';
+        if tf
+            star = ' *';
+        end
+        if isempty(nm)
+            fig.Name = 'IMU Analyser';
+        else
+            fig.Name = ['IMU Analyser - ' nm ext star];
+        end
     end
 
     function ok = okToDiscard()
@@ -896,15 +995,23 @@ end
         a = uiconfirm(fig, 'Save your changes (runs, lap line, plot tabs) first?', 'Unsaved changes', ...
             'Options', {'Save', 'Don''t save', 'Cancel'}, 'DefaultOption', 1, 'CancelOption', 3);
         switch a
-            case 'Save',   ok = onSave();
-            case 'Cancel', ok = false;
+            case 'Save'
+                ok = onSave();
+            case 'Cancel'
+                ok = false;
         end
     end
 
     function onClose()
         if ~okToDiscard(), return; end
-        if ~isempty(mapState.lapTimer) && isvalid(mapState.lapTimer), stop(mapState.lapTimer);  delete(mapState.lapTimer); end
-        for q = 1:size(VIEWS, 1), delete(VIEWS{q, 2}); end    % closed ones aren't in the window
+        if ~isempty(mapState.lapTimer) && isvalid(mapState.lapTimer)
+            stop(mapState.lapTimer);
+            delete(mapState.lapTimer);
+        end
+        % closed ones aren't in the window
+        for q = 1:size(VIEWS, 1)
+            delete(VIEWS{q, 2});
+        end
         delete([fig setFig]);
     end
 
@@ -928,8 +1035,14 @@ end
 
     function onSaveAs()
         if isempty(S.res), return; end
-        if ~isempty(tool.kind), endTool(''); end
-        if ~isempty(S.session), [p, base] = fileparts(S.session); else, [p, base] = fileparts(S.file); end
+        if ~isempty(tool.kind)
+            endTool('');
+        end
+        if ~isempty(S.session)
+            [p, base] = fileparts(S.session);
+        else
+            [p, base] = fileparts(S.file);
+        end
         types = {'*.imusession', 'Session - opens in seconds, exactly as left (*.imusession)'; ...
                  '*.mf4', 'Cropped MF4, analyser channels only - small, quick to write (*.mf4)'; ...
                  '*.mf4', 'Cropped MF4, all channel groups - complete copy, takes a few minutes (*.mf4)'};
@@ -938,16 +1051,25 @@ end
         if isequal(fn, 0), return; end
         out = fullfile(fp, fn);
         [~, ~, ext] = fileparts(fn);
-        if strcmpi(ext, '.imusession'), kind = 1; elseif strcmpi(ext, '.mf4') && kind == 1, kind = 2; end
+        if strcmpi(ext, '.imusession')
+            kind = 1;
+        elseif strcmpi(ext, '.mf4') && kind == 1
+            kind = 2;
+        end
         if kind == 1
-            if ~strcmpi(ext, '.imusession'), out = [out '.imusession']; end
+            if ~strcmpi(ext, '.imusession')
+                out = [out '.imusession'];
+            end
             if writeSession(out)
-                S.session = out;  fileEdit.Value = out;
+                S.session = out;
+                fileEdit.Value = out;
                 setDirty(false);
                 edMsg.Text = sprintf('Session saved: %s', fn);
             end
         else
-            if ~strcmpi(ext, '.mf4'), out = [out '.mf4']; end
+            if ~strcmpi(ext, '.mf4')
+                out = [out '.mf4'];
+            end
             exportCroppedMf4(out, kind == 3);
         end
     end
@@ -960,7 +1082,9 @@ end
         cleanup = onCleanup(@() close(dlg));
         seg = S.seg;
         seg.hand = zeros(0, 2);
-        if ~isempty(S.handKey), seg.hand = [S.prep.t(S.handKey(:)), S.handVal(:)]; end
+        if ~isempty(S.handKey)
+            seg.hand = [S.prep.t(S.handKey(:)), S.handVal(:)];
+        end
         session = struct('format', 'IMUAnalyser session', 'version', 1, 'saved', char(datetime('now')), ...
             'mf4', S.file, 'prep', S.prep, 'seg', seg, 'P', S.P, 'settingsTable', {setTable.Data}, ...
             'speedSource', speedDrop.Value, 'attitude', attDrop.Value, 'mapping', {mapTable.Data}, ...
@@ -984,30 +1108,53 @@ end
             assert(isfield(X, 'format') && strcmp(X.format, 'IMUAnalyser session'), 'not an IMU Analyser session file');
         catch err
             delete(cleanup);
-            uialert(fig, sprintf('Could not open %s:\n%s', f, err.message), 'Open failed');  return;
+            uialert(fig, sprintf('Could not open %s:\n%s', f, err.message), 'Open failed');
+            return;
         end
-        S.file = X.mf4;  S.session = f;  S.ds = [];  S.cache = containers.Map();
-        S.prep = X.prep;  S.P = X.P;  S.seg = X.seg;  S.groupList = X.groupList;  S.res = [];
+        S.file = X.mf4;
+        S.session = f;
+        S.ds = [];
+        S.cache = containers.Map();
+        S.prep = X.prep;
+        S.P = X.P;
+        S.seg = X.seg;
+        S.groupList = X.groupList;
+        S.res = [];
         [~, nm, ext] = fileparts(f);
         S.splitNote = sprintf('Opened session %s (saved %s)', [nm ext], X.saved);
         % channels and settings added to the app since it was saved: not read
         % yet (see onAnalyse), and the default value
-        M = initialMapData(ROLES);  [had, at] = ismember(M(:, 1), X.mapping(:, 1));
-        M(had, :) = X.mapping(at(had), :);  mapTable.Data = M;
-        T = setTable.Data;  T(:, 2) = SETTINGS(:, 3);  [had, at] = ismember(T(:, 1), X.settingsTable(:, 1));
-        T(had, :) = X.settingsTable(at(had), :);  setTable.Data = T;
+        M = initialMapData(ROLES);
+        [had, at] = ismember(M(:, 1), X.mapping(:, 1));
+        M(had, :) = X.mapping(at(had), :);
+        mapTable.Data = M;
+        T = setTable.Data;
+        T(:, 2) = SETTINGS(:, 3);
+        [had, at] = ismember(T(:, 1), X.settingsTable(:, 1));
+        T(had, :) = X.settingsTable(at(had), :);
+        setTable.Data = T;
         for q = 1:size(SETTINGS, 1)
-            if ~isfield(S.P, SETTINGS{q, 1}), S.P.(SETTINGS{q, 1}) = SETTINGS{q, 3}; end
+            if ~isfield(S.P, SETTINGS{q, 1})
+                S.P.(SETTINGS{q, 1}) = SETTINGS{q, 3};
+            end
         end
-        speedDrop.Value = X.speedSource;  attDrop.Value = X.attitude;
+        speedDrop.Value = X.speedSource;
+        attDrop.Value = X.attitude;
         resetForNewFile();
-        S.selGroup = X.selGroup;  mapState.view = X.mapView;
-        if isfield(X, 'openTabs'), restoreTabs(X.openTabs); elseif isfield(X, 'plotTabs'), restoreTabs(X.plotTabs); end
+        S.selGroup = X.selGroup;
+        mapState.view = X.mapView;
+        if isfield(X, 'openTabs')
+            restoreTabs(X.openTabs);
+        elseif isfield(X, 'plotTabs')
+            restoreTabs(X.plotTabs);
+        end
         fileEdit.Value = f;
         useSavedHandTimes();
         if ~runSegment(X.selT), return; end
         selectTreeNodes();
-        if ~isempty(X.timeline), zoomTimeline(X.timeline); end
+        if ~isempty(X.timeline)
+            zoomTimeline(X.timeline);
+        end
         fileLoaded();
         setDirty(false);
         showTab(tabRuns);
@@ -1035,7 +1182,8 @@ end
         % runs. allGroups = false: only the groups in the channel mapping.
         if isempty(S.ds)
             if ~isfile(S.file)
-                uialert(fig, sprintf('The MF4 this came from is not at\n%s', S.file), 'MF4 not found');  return;
+                uialert(fig, sprintf('The MF4 this came from is not at\n%s', S.file), 'MF4 not found');
+                return;
             end
             S.ds = mdfDatastore(S.file);
         end
@@ -1048,7 +1196,9 @@ end
             a = uiconfirm(fig, sprintf('Put all %d runs in the cropped MF4, or only the %d selected?', numel(rr), numel(S.sel)), ...
                 'Cropped MF4', 'Options', {'All runs', 'Selected runs', 'Cancel'}, 'DefaultOption', 1, 'CancelOption', 3);
             if strcmp(a, 'Cancel'), return; end
-            if strcmp(a, 'Selected runs'), rr = S.sel; end
+            if strcmp(a, 'Selected runs')
+                rr = S.sel;
+            end
         end
         CG = S.ds.ChannelGroups;
         if ~allGroups                           % only the groups the analysis reads
@@ -1061,11 +1211,13 @@ end
         reset(S.ds);
         if cancelled
             delete(cleanup);
-            edMsg.Text = 'Cropped MF4 cancelled.';  return;
+            edMsg.Text = 'Cropped MF4 cancelled.';
+            return;
         end
         saveSplitsTo(splitsFile(out), rr);
         delete(cleanup);
-        d = dir(out);  d0 = dir(S.file);
+        d = dir(out);
+        d0 = dir(S.file);
         [~, sn, se] = fileparts(splitsFile(out));
         msg = sprintf(['Wrote %d channel groups, %d run(s): %.0f MB (the full log is %.0f MB).\n\n%s\n\n', ...
             'Its runs are in %s next to it - keep the two files together.\n\n', ...
@@ -1079,7 +1231,8 @@ end
         edMsg.Text = 'Cropped MF4 saved.';
 
         function stop = showProgress(fraction, text)
-            dlg.Value = fraction;  dlg.Message = text;
+            dlg.Value = fraction;
+            dlg.Message = text;
             stop = dlg.CancelRequested;
         end
     end
@@ -1109,8 +1262,12 @@ end
         tb = tabs.SelectedTab;
         drawTabBar();
         if tb == tabNew, return; end
-        if tb == tabRuns && mapState.stale, drawToolMap(); end
-        if ~isempty(S.view) && any(S.stale == tb), drawTab(tb); end
+        if tb == tabRuns && mapState.stale
+            drawToolMap();
+        end
+        if ~isempty(S.view) && any(S.stale == tb)
+            drawTab(tb);
+        end
     end
 
     function drawTab(tb)
@@ -1134,29 +1291,45 @@ end
             prevGG = ggRun.Value;
             ggRun.Items = [{'Compare selected runs', 'All selected runs combined'}, V.runName(:)'];
             ggRun.ItemsData = num2cell([0 -1 1:numel(V.runName)]);
-            if isnumeric(prevGG) && prevGG <= numel(V.runName), ggRun.Value = prevGG; else, ggRun.Value = 0; end
+            if isnumeric(prevGG) && prevGG <= numel(V.runName)
+                ggRun.Value = prevGG;
+            else
+                ggRun.Value = 0;
+            end
             drawGG();
         elseif tb == tabTrack
             % every run can be drawn (whole run); laps are an option within it
-            [ci, ck] = trackColourItems(V);  prevC = colDrop.Value;
-            colDrop.Items = ci;  colDrop.ItemsData = ck;
-            if ismember(prevC, ck), colDrop.Value = prevC; end
+            [ci, ck] = trackColourItems(V);
+            prevC = colDrop.Value;
+            colDrop.Items = ci;
+            colDrop.ItemsData = ck;
+            if ismember(prevC, ck)
+                colDrop.Value = prevC;
+            end
             n = numel(V.runName);
             if n == 0
-                runDrop.Items = {'-'};  runDrop.ItemsData = {0};
-                lapDrop.Items = {'-'};  lapDrop.ItemsData = {0};
+                runDrop.Items = {'-'};
+                runDrop.ItemsData = {0};
+                lapDrop.Items = {'-'};
+                lapDrop.ItemsData = {0};
                 drawTrack();
             else
                 prev = runDrop.Value;
-                runDrop.Items = V.runName(:)';  runDrop.ItemsData = num2cell(1:n);
-                if isnumeric(prev) && prev >= 1 && prev <= n, runDrop.Value = prev; end
+                runDrop.Items = V.runName(:)';
+                runDrop.ItemsData = num2cell(1:n);
+                if isnumeric(prev) && prev >= 1 && prev <= n
+                    runDrop.Value = prev;
+                end
                 onRunPicked();
             end
         else
             k = findPlotTab(tb);
             if ~isempty(k)
                 fillPlotTab(k);
-                if ~plotIsCurrent(k), drawPlotTab(k); end        % selecting another run doesn't change it
+                % selecting another run doesn't change it
+                if ~plotIsCurrent(k)
+                    drawPlotTab(k);
+                end
             end
         end
     end
@@ -1164,9 +1337,13 @@ end
     function drawAllTabs()
         % Before exporting: make sure every open plot shows the current
         % selection (and the Corners filters, which the Excel file uses)
-        if mapState.stale, drawToolMap(); end
+        if mapState.stale
+            drawToolMap();
+        end
         for tb = S.stale
-            if isOpen(tb) || tb == tabCorners, drawTab(tb); end
+            if isOpen(tb) || tb == tabCorners
+                drawTab(tb);
+            end
         end
     end
 
@@ -1178,7 +1355,9 @@ end
         if ~isnumeric(r) || r == 0, return; end
         res = S.view;
         [items, data] = lapItems(res, r);
-        lapDrop.Items = [{'Whole run'}, items];  lapDrop.ItemsData = [{0}, data];  lapDrop.Value = 0;
+        lapDrop.Items = [{'Whole run'}, items];
+        lapDrop.ItemsData = [{0}, data];
+        lapDrop.Value = 0;
         drawTrack();
     end
 
@@ -1189,7 +1368,10 @@ end
     function drawTrack()
         r = runDrop.Value;
         if isempty(S.view) || ~isnumeric(r) || r == 0
-            resetAx(axTrack);  title(axTrack, 'No runs selected');  trackKey = {};  return;
+            resetAx(axTrack);
+            title(axTrack, 'No runs selected');
+            trackKey = {};
+            return;
         end
         key = {S.resVer, S.sel, r, lapDrop.Value, S.view.runName{r}};
         if isequal(key, trackKey) && recolourTrack(axTrack, S.view, r, colDrop.Value), return; end    % only the colour changed
@@ -1212,12 +1394,19 @@ end
         % A hand-timed lap time was typed into the Lap times table
         row = evt.Indices(1);
         val = evt.NewData;
-        if ischar(val) || isstring(val), val = str2double(val); end
-        if isempty(val), val = NaN; end
+        if ischar(val) || isstring(val)
+            val = str2double(val);
+        end
+        if isempty(val)
+            val = NaN;
+        end
         key = S.view.laps(row, LAP.startIdx);
         k = find(S.handKey == key, 1);
         remember('Hand lap time');
-        if isempty(k), S.handKey(end + 1) = key;  k = numel(S.handKey); end
+        if isempty(k)
+            S.handKey(end + 1) = key;
+            k = numel(S.handKey);
+        end
         S.handVal(k) = val;
         setDirty(true);
         src.Data = lapsTable(S.view, handFor(S.view));
@@ -1231,13 +1420,16 @@ end
     % split with "Keep original" ticked: selecting it selects all its parts.
     function r = selRuns()
         r = S.sel(:)';
-        if isempty(r) && ~isempty(S.res), r = 1:numel(S.res.runName); end
+        if isempty(r) && ~isempty(S.res)
+            r = 1:numel(S.res.runName);
+        end
     end
 
     function buildTree()
         delete(tree.Children);
         if isempty(S.res), return; end
-        res = S.res;  n = numel(res.runName);
+        res = S.res;
+        n = numel(res.runName);
         [~, base, ext] = fileparts(S.file);
         top = uitreenode(tree, 'Text', sprintf('%s   (%d runs)', [base ext], n), ...
             'NodeData', struct('kind', 'log', 'runs', zeros(1, 0)));
@@ -1251,7 +1443,9 @@ end
                 done(members) = true;
                 t01 = [res.t(res.runStart(members(1))), res.t(res.runEnd(members(end)))];
                 txt = sprintf('%s   %s-%s  (whole, %d parts)', grp{r}, clockStr(res, t01(1)), clockStr(res, t01(2)), numel(members));
-                if strncmp(grp{r}, 'Stint ', 6), txt = sprintf('%s  (whole, %d parts)', grp{r}, numel(members)); end
+                if strncmp(grp{r}, 'Stint ', 6)
+                    txt = sprintf('%s  (whole, %d parts)', grp{r}, numel(members));
+                end
                 parent = uitreenode(top, 'Text', txt, 'NodeData', struct('kind', 'group', 'runs', members));
             else
                 members = r;
@@ -1267,7 +1461,8 @@ end
 
     function txt = runNodeText(q)
         % Run q's line in the session tree: name, times, laps, best lap
-        res = S.res;  inRun = res.laps(:, LAP.run) == q;
+        res = S.res;
+        inRun = res.laps(:, LAP.run) == q;
         txt = sprintf('%s   %s-%s   %d laps', res.runName{q}, clockStr(res, res.t(res.runStart(q))), ...
             clockStr(res, res.t(res.runEnd(q))), nnz(inRun));
         if res.bestLap(q) > 0
@@ -1279,7 +1474,10 @@ end
         % Show S.sel / S.selGroup as the tree's selection (no callback fires)
         if isempty(tree.Children), return; end
         top = tree.Children(1);
-        if isempty(S.sel), tree.SelectedNodes = top;  return; end
+        if isempty(S.sel)
+            tree.SelectedNodes = top;
+            return;
+        end
         pick = gobjects(0);
         for nd = top.Children(:)'
             d = nd.NodeData;
@@ -1289,22 +1487,34 @@ end
                     continue;
                 end
                 for c = nd.Children(:)'
-                    if ismember(c.NodeData.runs, S.sel), pick(end + 1) = c; end %#ok<AGROW>
+                    if ismember(c.NodeData.runs, S.sel)
+                        pick(end + 1) = c; %#ok<AGROW>
+                    end
                 end
             elseif ismember(d.runs, S.sel)
                 pick(end + 1) = nd;  %#ok<AGROW>
             end
         end
-        if isempty(pick), tree.SelectedNodes = top; else, tree.SelectedNodes = pick; end
+        if isempty(pick)
+            tree.SelectedNodes = top;
+        else
+            tree.SelectedNodes = pick;
+        end
     end
 
     function onTreeSelect()
-        if ~isempty(tool.kind), endTool('', false); end
+        if ~isempty(tool.kind)
+            endTool('', false);
+        end
         nodes = tree.SelectedNodes;
-        runs = zeros(1, 0);  whole = isempty(nodes);
+        runs = zeros(1, 0);
+        whole = isempty(nodes);
         for q = 1:numel(nodes)
             d = nodes(q).NodeData;
-            if strcmp(d.kind, 'log'), whole = true;  break; end
+            if strcmp(d.kind, 'log')
+                whole = true;
+                break;
+            end
             runs = [runs, d.runs]; %#ok<AGROW>
         end
         S.selGroup = '';
@@ -1312,7 +1522,9 @@ end
             S.sel = zeros(1, 0);
         else
             S.sel = unique(runs);
-            if isscalar(nodes) && strcmp(nodes.NodeData.kind, 'group'), S.selGroup = S.seg.group{runs(1)}; end
+            if isscalar(nodes) && strcmp(nodes.NodeData.kind, 'group')
+                S.selGroup = S.seg.group{runs(1)};
+            end
         end
         applySelection(true);
     end
@@ -1323,8 +1535,10 @@ end
         % map follows; on another tab the map (hidden) waits until it is seen.
         if isempty(S.res), return; end
         S.view = makeView();
-        S.stale = allViews();  mapState.stale = true;
-        mapState.picks = mapState.picks + 1;  pick = mapState.picks;
+        S.stale = allViews();
+        mapState.stale = true;
+        mapState.picks = mapState.picks + 1;
+        pick = mapState.picks;
         if tlState.bars || barView()
             redrawTimeline();                           % the bars depend on what is selected
         elseif ~isempty(tlState.h)
@@ -1333,7 +1547,9 @@ end
                 set(tlState.h.patch(q), 'FaceAlpha', 0.12 + 0.22 * on, 'LineWidth', 0.5 + 1.5 * on);
             end
         end
-        if zoomTo, zoomToSelection(); end
+        if zoomTo
+            zoomToSelection();
+        end
         showSelected();
         setHint();
         setEditorButtons();
@@ -1348,22 +1564,31 @@ end
         % S.res cut down to the selected runs (laps, corners, envelope... of
         % just those). The whole session needs no recut.
         n = numel(S.res.runName);
-        if isempty(S.sel) || numel(S.sel) == n, V = S.res;  return; end
+        if isempty(S.sel) || numel(S.sel) == n
+            V = S.res;
+            return;
+        end
         % seen this selection since the runs last changed? (the 6 most recent
         % are kept; each holds a few full-length arrays, ~20 MB)
         key = mat2str(S.sel);
         hit = find(strcmp(S.viewKeys, key), 1);
         if ~isempty(hit)
             V = S.viewVals{hit};
-            S.viewKeys(hit) = [];  S.viewVals(hit) = [];
-            S.viewKeys = [{key}, S.viewKeys];  S.viewVals = [{V}, S.viewVals];   % most recent first
+            S.viewKeys(hit) = [];
+            S.viewVals(hit) = [];
+            % most recent first
+            S.viewKeys = [{key}, S.viewKeys];
+            S.viewVals = [{V}, S.viewVals];
             return;
         end
-        segV = S.seg;  segV.manual = true;
-        segV.runs = S.seg.runs(S.sel, :);  segV.runName = S.seg.runName(S.sel);
+        segV = S.seg;
+        segV.manual = true;
+        segV.runs = S.seg.runs(S.sel, :);
+        segV.runName = S.seg.runName(S.sel);
         try
             V = imuSegment(S.prep, segV, S.P);
-            V.log = S.res.log;  V.runsByHand = S.res.runsByHand;
+            V.log = S.res.log;
+            V.runsByHand = S.res.runsByHand;
         catch err
             V = S.res;
             edMsg.Text = sprintf('Could not cut out the selected runs (%s): showing the whole session.', err.message);
@@ -1374,7 +1599,10 @@ end
     end
 
     function zoomToSelection()
-        if isempty(S.sel), zoomTimeline([]);  return; end
+        if isempty(S.sel)
+            zoomTimeline([]);
+            return;
+        end
         res = S.res;
         x = tToX(res, [min(res.t(res.runStart(S.sel))), max(res.t(res.runEnd(S.sel)))]);
         zoomTimeline(x(:)' + [-0.08 0.08] * max(diff(x), 1e-3));
@@ -1384,26 +1612,37 @@ end
         % Name field and summary line for what is selected
         res = S.res;
         if isempty(res)
-            selName.Value = '';  selName.Enable = 'off';  selInfo.Text = '';  return;
+            selName.Value = '';
+            selName.Enable = 'off';
+            selInfo.Text = '';
+            return;
         end
-        r = selRuns();  V = S.view;
+        r = selRuns();
+        V = S.view;
         selName.Enable = isscalar(S.sel) || ~isempty(S.selGroup);
         if ~isempty(S.selGroup)
-            selName.Value = S.selGroup;  what = sprintf('Split group (%d parts)', numel(r));
+            selName.Value = S.selGroup;
+            what = sprintf('Split group (%d parts)', numel(r));
         elseif isscalar(S.sel)
-            selName.Value = res.runName{S.sel};  what = 'This run';
+            selName.Value = res.runName{S.sel};
+            what = 'This run';
         elseif isempty(S.sel)
-            selName.Value = '';  what = sprintf('Whole session (%d runs)', numel(r));
+            selName.Value = '';
+            what = sprintf('Whole session (%d runs)', numel(r));
         else
-            selName.Value = '';  what = sprintf('%d runs', numel(r));
+            selName.Value = '';
+            what = sprintf('%d runs', numel(r));
         end
         dur = sum(res.t(res.runEnd(r)) - res.t(res.runStart(r)));
         km = 0;
-        for q = r, km = km + kmIn(res.t([res.runStart(q), res.runEnd(q)])); end
+        for q = r
+            km = km + kmIn(res.t([res.runStart(q), res.runEnd(q)]));
+        end
         txt = sprintf('%s: %s, %.2f km, %d laps (%d valid)', what, durStr(dur), km, size(V.laps, 1), nnz(V.lapValid));
         good = find(V.lapValid);
         if ~isempty(good)
-            [bt, k] = min(V.laps(good, LAP.time));  k = good(k);
+            [bt, k] = min(V.laps(good, LAP.time));
+            k = good(k);
             txt = sprintf('%s, best %.2f s (%s lap %d)', txt, bt, V.runName{V.laps(k, LAP.run)}, V.laps(k, LAP.num));
         end
         selInfo.Text = sprintf('%s, %d corner passes', txt, size(V.corners, 1));
@@ -1415,7 +1654,8 @@ end
         ii = find(res.t >= rng(1) & res.t <= rng(2));
         km = 0;
         if numel(ii) > 1
-            vv = res.v(ii);  vv(~isfinite(vv)) = 0;
+            vv = res.v(ii);
+            vv(~isfinite(vv)) = 0;
             km = trapz(res.t(ii), vv) / 1000;
         end
     end
@@ -1426,18 +1666,26 @@ end
     % the edit as unsaved (Save writes it). selT = time ranges whose runs
     % should be selected afterwards (empty = whole session).
     function commitEdit(runsChanged, selT)
-        if nargin < 2, selT = selIntervals(); end
+        if nargin < 2
+            selT = selIntervals();
+        end
         if runsChanged
             S.seg.manual = true;
             tidyRuns();
         end
-        if runSegment(selT), setDirty(true); else, drawEditor(); end
+        if runSegment(selT)
+            setDirty(true);
+        else
+            drawEditor();
+        end
         showTab(tabRuns);
     end
 
     function T = selIntervals()
         T = zeros(0, 2);
-        if ~isempty(S.sel), T = S.seg.runs(S.sel, :); end
+        if ~isempty(S.sel)
+            T = S.seg.runs(S.sel, :);
+        end
     end
 
     function tidyRuns()
@@ -1445,43 +1693,65 @@ end
         % renumbered, names the user typed are kept. A split group with
         % fewer than two parts left is dissolved.
         n = size(S.seg.runs, 1);
-        if numel(S.seg.group) ~= n, S.seg.group = repmat({''}, n, 1); end
+        if numel(S.seg.group) ~= n
+            S.seg.group = repmat({''}, n, 1);
+        end
         [~, o] = sort(S.seg.runs(:, 1));
-        S.seg.runs = S.seg.runs(o, :);  S.seg.runName = S.seg.runName(o);  S.seg.group = S.seg.group(o);
+        S.seg.runs = S.seg.runs(o, :);
+        S.seg.runName = S.seg.runName(o);
+        S.seg.group = S.seg.group(o);
         for r = 1:n
             if isempty(S.seg.runName{r}) || ~isempty(regexp(S.seg.runName{r}, '^Run \d+$', 'once'))
                 S.seg.runName{r} = sprintf('Run %d', r);
             end
             if ~isempty(S.seg.group{r}) && nnz(strcmp(S.seg.group, S.seg.group{r})) < 2
-                if strcmp(S.selGroup, S.seg.group{r}), S.selGroup = ''; end
+                if strcmp(S.selGroup, S.seg.group{r})
+                    S.selGroup = '';
+                end
                 S.seg.group{r} = '';
             end
         end
     end
 
     function g = uniqueGroupName(g)
-        base = g;  k = 2;
-        while any(strcmp(S.seg.group, g)), g = sprintf('%s (%d)', base, k);  k = k + 1; end
+        base = g;
+        k = 2;
+        while any(strcmp(S.seg.group, g))
+            g = sprintf('%s (%d)', base, k);
+            k = k + 1;
+        end
     end
 
     function onRename(val)
         % Name typed for the selected run or split group
         val = strtrim(char(val));
         if ~isempty(S.selGroup)
-            if isempty(val) || strcmp(val, S.selGroup), showSelected();  return; end
+            if isempty(val) || strcmp(val, S.selGroup)
+                showSelected();
+                return;
+            end
             val = uniqueGroupName(val);
             remember('Rename');
             S.seg.group(strcmp(S.seg.group, S.selGroup)) = {val};
             S.selGroup = val;
-            buildTree();  showSelected();                  % nothing else depends on a group's name
-            S.stale = allViews();  onTabChanged();
+            % nothing else depends on a group's name
+            buildTree();
+            showSelected();
+            S.stale = allViews();
+            onTabChanged();
             setDirty(true);
             return;
         elseif isscalar(S.sel)
-            if strcmp(val, S.res.runName{S.sel}), showSelected();  return; end     % not changed
+            % not changed
+            if strcmp(val, S.res.runName{S.sel})
+                showSelected();
+                return;
+            end
             remember('Rename');
             if ~isempty(val) && isempty(regexp(val, '^Run \d+$', 'once'))
-                renameRun(S.sel, val);  return;           % a default name ("Run 3") follows the run order: see runSegment
+                % a default name ("Run 3") follows the run order: see runSegment
+                renameRun(S.sel, val);
+                return;
             end
             S.seg.runName{S.sel} = val;
         else
@@ -1493,24 +1763,34 @@ end
     function renameRun(r, val)
         % A new name for run r. Only names change, so the runs, laps and
         % corners aren't worked out again (commitEdit would re-run the analysis)
-        S.seg.runName{r} = val;  S.res.runName{r} = val;
+        S.seg.runName{r} = val;
+        S.res.runName{r} = val;
         for q = 1:numel(S.viewKeys)                      % remembered views that include the run
             sel = sscanf(regexprep(S.viewKeys{q}, '[\[\]]', ' '), '%d')';
             S.viewVals{q}.runName(sel == r) = {val};
         end
         S.view = makeView();
         for nd = findall(tree, 'Type', 'uitreenode')'
-            if strcmp(nd.NodeData.kind, 'run') && isequal(nd.NodeData.runs, r), nd.Text = runNodeText(r); end
+            if strcmp(nd.NodeData.kind, 'run') && isequal(nd.NodeData.runs, r)
+                nd.Text = runNodeText(r);
+            end
         end
         showSelected();
-        redrawTimeline();  drawToolMap();               % run names on the timeline, and the map's title
-        S.stale = allViews();  onTabChanged();          % names in the other tabs: redrawn when opened
+        % run names on the timeline, and the map's title
+        redrawTimeline();
+        drawToolMap();
+        % names in the other tabs: redrawn when opened
+        S.stale = allViews();
+        onTabChanged();
         setDirty(true);
     end
 
     function onDeleteRuns()
         r = S.sel;
-        if isempty(r), edMsg.Text = 'Select the runs to delete in the tree.';  return; end
+        if isempty(r)
+            edMsg.Text = 'Select the runs to delete in the tree.';
+            return;
+        end
         everyRun = numel(r) == size(S.seg.runs, 1);
         if everyRun
             ok = uiconfirm(fig, ['Delete every run? The app needs at least one, so this starts again with one run per ', ...
@@ -1518,8 +1798,12 @@ end
                 'Options', {'Delete and start again', 'Cancel'}, 'DefaultOption', 2, 'CancelOption', 2);
             if strcmp(ok, 'Cancel'), return; end
             remember('Delete every run');
-            S.seg.runs = zeros(0, 2);  S.seg.runName = cell(0, 1);  S.seg.group = cell(0, 1);  S.seg.manual = false;
-            S.sel = zeros(1, 0);  S.selGroup = '';
+            S.seg.runs = zeros(0, 2);
+            S.seg.runName = cell(0, 1);
+            S.seg.group = cell(0, 1);
+            S.seg.manual = false;
+            S.sel = zeros(1, 0);
+            S.selGroup = '';
             commitEdit(false);
             edMsg.Text = sprintf('Started again: %d run(s), one per logged stretch.', numel(S.res.runName));
             return;
@@ -1530,7 +1814,9 @@ end
             if ~strcmp(ok, 'Delete'), return; end
         end
         remember('Delete');
-        S.seg.runs(r, :) = [];  S.seg.runName(r) = [];  S.seg.group(r) = [];
+        S.seg.runs(r, :) = [];
+        S.seg.runName(r) = [];
+        S.seg.group(r) = [];
         S.selGroup = '';
         commitEdit(true, zeros(0, 2));
         edMsg.Text = sprintf('%d run(s) deleted (their time now counts as parked).', numel(r));
@@ -1538,26 +1824,42 @@ end
 
     function onMergeRuns()
         r = S.sel;
-        if numel(r) < 2, edMsg.Text = 'Select two or more runs (Ctrl-click in the tree), or a split group, to merge.';  return; end
+        if numel(r) < 2
+            edMsg.Text = 'Select two or more runs (Ctrl-click in the tree), or a split group, to merge.';
+            return;
+        end
         remember('Merge');
         R = S.seg.runs;
         span = [min(R(r, 1)), max(R(r, 2))];
         inside = find(R(:, 1) < span(2) & R(:, 2) > span(1));     % includes any runs in between
         k = inside(1);
         g = unique(S.seg.group(inside));
-        if isscalar(g), g = g{1}; else, g = ''; end
-        if ~isempty(g) && nnz(strcmp(S.seg.group, g)) == numel(inside)
-            % a whole split group merged back: the run gets the group's name
-            if strncmp(g, 'Stint ', 6), S.seg.runName{k} = ''; else, S.seg.runName{k} = g; end
+        if isscalar(g)
+            g = g{1};
+        else
             g = '';
         end
-        S.seg.runs(k, :) = span;  S.seg.group{k} = g;
+        if ~isempty(g) && nnz(strcmp(S.seg.group, g)) == numel(inside)
+            % a whole split group merged back: the run gets the group's name
+            if strncmp(g, 'Stint ', 6)
+                S.seg.runName{k} = '';
+            else
+                S.seg.runName{k} = g;
+            end
+            g = '';
+        end
+        S.seg.runs(k, :) = span;
+        S.seg.group{k} = g;
         drop = setdiff(inside, k);
-        S.seg.runs(drop, :) = [];  S.seg.runName(drop) = [];  S.seg.group(drop) = [];
+        S.seg.runs(drop, :) = [];
+        S.seg.runName(drop) = [];
+        S.seg.group(drop) = [];
         S.selGroup = '';
         commitEdit(true, span);
         msg = sprintf('%d runs merged.', numel(inside));
-        if numel(inside) > numel(r), msg = [msg ' (including the runs in between)']; end
+        if numel(inside) > numel(r)
+            msg = [msg ' (including the runs in between)'];
+        end
         edMsg.Text = msg;
     end
 
@@ -1566,7 +1868,9 @@ end
     function remember(what)
         if isempty(S.res), return; end
         editHist.undo{end + 1} = snapshot(what);
-        if numel(editHist.undo) > editHist.max, editHist.undo(1) = []; end
+        if numel(editHist.undo) > editHist.max
+            editHist.undo(1) = [];
+        end
         editHist.redo = {};
         setEditorButtons();
     end
@@ -1584,14 +1888,24 @@ end
     function stepHistory(from, to, verb)
         % Undo (from = 'undo', to = 'redo') or Redo (the other way round)
         if isempty(S.res) || isempty(editHist.(from)), return; end
-        if ~isempty(tool.kind), endTool(''); end
-        if lineDraw.step > 0, onLineButton(); end
-        s = editHist.(from){end};  editHist.(from)(end) = [];
+        if ~isempty(tool.kind)
+            endTool('');
+        end
+        if lineDraw.step > 0
+            onLineButton();
+        end
+        s = editHist.(from){end};
+        editHist.(from)(end) = [];
         editHist.(to){end + 1} = snapshot(s.what);
         sameRuns = isequaln(s.seg, S.seg);
-        S.seg = s.seg;  S.handKey = s.handKey;  S.handVal = s.handVal;  S.selGroup = s.selGroup;
+        S.seg = s.seg;
+        S.handKey = s.handKey;
+        S.handVal = s.handVal;
+        S.selGroup = s.selGroup;
         if sameRuns
-            S.stale = allViews();  onTabChanged();   % only hand lap times: nothing to re-cut
+            % only hand lap times: nothing to re-cut
+            S.stale = allViews();
+            onTabChanged();
         elseif ~runSegment(s.selT)
             drawEditor();
         end
@@ -1607,29 +1921,48 @@ end
     % it is created, at the end of section 2).
     function startTool(kind)
         if isempty(S.res) || ~isempty(tool.kind), return; end
-        if lineDraw.step > 0, onLineButton(); end
-        res = S.res;  R = S.seg.runs;  tEnds = res.t([1 end])';
+        if lineDraw.step > 0
+            onLineButton();
+        end
+        res = S.res;
+        R = S.seg.runs;
+        tEnds = res.t([1 end])';
         if any(strcmp(kind, {'crop', 'split'}))
             if ~isscalar(S.sel)
-                edMsg.Text = sprintf('Select one run in the tree to %s it.', kind);  return;
+                edMsg.Text = sprintf('Select one run in the tree to %s it.', kind);
+                return;
             end
             r = S.sel;
         else
             r = 0;
         end
-        tool.kind = kind;  tool.run = r;  tool.pts = zeros(1, 0);  tool.drag = 0;
+        tool.kind = kind;
+        tool.run = r;
+        tool.pts = zeros(1, 0);
+        tool.drag = 0;
         switch kind
             case 'crop'
                 tool.rng = R(r, :);
-                lo = tEnds(1);  if r > 1, lo = R(r - 1, 2); end
-                hi = tEnds(2);  if r < size(R, 1), hi = R(r + 1, 1); end
+                lo = tEnds(1);
+                if r > 1
+                    lo = R(r - 1, 2);
+                end
+                hi = tEnds(2);
+                if r < size(R, 1)
+                    hi = R(r + 1, 1);
+                end
                 tool.lim = [lo hi];
                 pad = max(60, 0.25 * diff(R(r, :)));
-                if barView(), pad = 0.03 * diff(R(r, :)); end      % ends go between bars: room for them matters more
+                % ends go between bars: room for them matters more
+                if barView()
+                    pad = 0.03 * diff(R(r, :));
+                end
                 zoomTimeline(tToX(res, R(r, :) + [-pad pad]));
-                cropTitle.Text = sprintf('Crop %s', res.runName{r});  cropTitle.Tooltip = cropTitle.Text;
+                cropTitle.Text = sprintf('Crop %s', res.runName{r});
+                cropTitle.Tooltip = cropTitle.Text;
             case 'split'
-                tool.rng = R(r, :);  tool.lim = R(r, :);
+                tool.rng = R(r, :);
+                tool.lim = R(r, :);
                 zoomTimeline(tToX(res, R(r, :) + [-1 1] * 0.05 * diff(R(r, :))));
                 splitTitle.Text = sprintf('Split %s', res.runName{r});
             case 'add'
@@ -1644,12 +1977,16 @@ end
                 hi = min([tEnds(2); R(R(:, 1) >= c, 1)]);
                 if hi - lo < 2
                     tool.kind = '';
-                    edMsg.Text = 'No parked time here to make a run from - scroll the timeline to a gap between runs.';  return;
+                    edMsg.Text = 'No parked time here to make a run from - scroll the timeline to a gap between runs.';
+                    return;
                 end
                 tool.lim = [lo hi];
                 v = xToT(res, axTl.XLim);
                 tool.rng = [max(lo, v(1)), min(hi, v(2))];
-                if diff(tool.rng) < 2, tool.rng = [lo hi]; end     % the gap is off screen: use all of it
+                % the gap is off screen: use all of it
+                if diff(tool.rng) < 2
+                    tool.rng = [lo hi];
+                end
                 tool.rng = tool.rng + [0.1 -0.1] * diff(tool.rng);
                 zoomTimeline(tToX(res, [min(lo, tool.rng(1)), max(hi, tool.rng(2))] + [-0.15 0.15] * (hi - lo)));
                 cropTitle.Text = 'Add a run';
@@ -1659,9 +1996,13 @@ end
         cropRow.Visible = twoEnds;
         lapEndsBtn.Enable = strcmp(kind, 'crop');
         if twoEnds
-            tool.end = 1;  mapState.view = [];
+            tool.end = 1;
+            mapState.view = [];
         end
-        if tlState.bars ~= barView(), redrawTimeline(); end      % Add run needs the speed: parked time has no laps
+        % Add run needs the speed: parked time has no laps
+        if tlState.bars ~= barView()
+            redrawTimeline();
+        end
         splitRow.Visible = strcmp(kind, 'split');
         edMsg.Text = '';
         refreshTool();
@@ -1672,12 +2013,18 @@ end
         % Close the open tool. redraw = false when the caller redraws the
         % timeline and map itself straight after (Apply re-analyses, which
         % redraws both; a new selection redraws what it changes)
-        tool.kind = '';  tool.drag = 0;
-        delete(tool.ov(isgraphics(tool.ov)));  tool.ov = gobjects(0);
-        idleRow.Visible = 'on';  cropRow.Visible = 'off';  splitRow.Visible = 'off';
+        tool.kind = '';
+        tool.drag = 0;
+        delete(tool.ov(isgraphics(tool.ov)));
+        tool.ov = gobjects(0);
+        idleRow.Visible = 'on';
+        cropRow.Visible = 'off';
+        splitRow.Visible = 'off';
         edMsg.Text = msg;
         if nargin < 2 || redraw
-            if tlState.bars ~= barView(), redrawTimeline(); end
+            if tlState.bars ~= barView()
+                redrawTimeline();
+            end
             drawToolMap();
         end
         setHint();
@@ -1694,7 +2041,10 @@ end
 
     function setEnd(k)
         % Remember which end was moved last: the map shows that one
-        if k ~= tool.end, mapState.view = []; end             % fit the map to the other end
+        % fit the map to the other end
+        if k ~= tool.end
+            mapState.view = [];
+        end
         tool.end = k;
     end
 
@@ -1702,14 +2052,21 @@ end
         % Trim to driving / Whole laps: move both ends in, to check and Apply
         if strcmp(how, 'laps')
             [rng, kept, n] = wholeLapEnds(S.res, S.prep, S.P, S.seg, tool.rng);
-            if n == 0, cropInfo.Text = 'No valid lap inside the range.';  return; end
+            if n == 0
+                cropInfo.Text = 'No valid lap inside the range.';
+                return;
+            end
             msg = sprintf('Keeps all %d valid laps.', n);
-            if kept < n, msg = sprintf('Keeps %d of %d valid laps.', kept, n); end
+            if kept < n
+                msg = sprintf('Keeps %d of %d valid laps.', kept, n);
+            end
         else
             rng = drivingEnds(S.res, tool.rng);
             cut = [rng(1) - tool.rng(1), tool.rng(2) - rng(2)];
             msg = sprintf('%.1f s off the start, %.1f s off the end.', cut);
-            if ~any(cut > 0), msg = 'Nothing to trim: driving at both ends.'; end
+            if ~any(cut > 0)
+                msg = 'Nothing to trim: driving at both ends.';
+            end
         end
         tool.rng = rng;
         zoomTimeline(tToX(S.res, rng + [-0.1 0.1] * diff(rng)));
@@ -1722,12 +2079,17 @@ end
         if isempty(tool.kind), return; end
         t = parseClock(S.res, val);
         if isnan(t)
-            fmt = 'HH:MM:SS (time of day)';  if ~S.res.clockOK, fmt = 'seconds from the start of the log'; end
+            fmt = 'HH:MM:SS (time of day)';
+            if ~S.res.clockOK
+                fmt = 'seconds from the start of the log';
+            end
             uialert(fig, sprintf('Could not read "%s" as a time. Type it as %s.', char(string(val)), fmt), 'Not a time');
-            updateToolInfo();  return;
+            updateToolInfo();
+            return;
         end
         tool.rng(k) = t;
-        clampRange();  setEnd(k);
+        clampRange();
+        setEnd(k);
         refreshTool();
     end
 
@@ -1736,7 +2098,9 @@ end
     end
 
     function onSplitHow()
-        if strcmp(tool.kind, 'split'), refreshTool(); end
+        if strcmp(tool.kind, 'split')
+            refreshTool();
+        end
     end
 
     function P = toolPieces()
@@ -1750,7 +2114,10 @@ end
             res = S.res;
             ii = (res.runStart(tool.run):res.runEnd(tool.run))';
             mv = ii(res.vG(ii) > 1);
-            if isempty(mv), P = zeros(0, 2);  return; end
+            if isempty(mv)
+                P = zeros(0, 2);
+                return;
+            end
             gaps = find(diff(res.t(mv)) > splitGap.Value);
             P = [res.t(mv([1; gaps + 1])), res.t(mv([gaps; numel(mv)]))];
         end
@@ -1760,9 +2127,12 @@ end
     function drawToolOverlay()
         % The tool's preview on the timeline: orange band and ends for crop /
         % add, coloured pieces and split lines for split
-        delete(tool.ov(isgraphics(tool.ov)));  tool.ov = gobjects(0);
+        delete(tool.ov(isgraphics(tool.ov)));
+        tool.ov = gobjects(0);
         if isempty(tool.kind) || isempty(S.res), return; end
-        yl = axTl.YLim;  res = S.res;  c = [0.85 0.33 0.1];
+        yl = axTl.YLim;
+        res = S.res;
+        c = [0.85 0.33 0.1];
         if any(strcmp(tool.kind, {'crop', 'add'}))
             x = tToX(res, tool.rng);
             if tlState.bars                                  % fade the laps that go, rather than tint the ones that stay
@@ -1773,7 +2143,8 @@ end
             tool.ov(2) = plot(axTl, x([1 1]), yl, '-', 'Color', c, 'LineWidth', 2.5);
             tool.ov(3) = plot(axTl, x([2 2]), yl, '-', 'Color', c, 'LineWidth', 2.5);
         else
-            P = toolPieces();  cols = [0.2 0.6 0.3; 0.55 0.3 0.7];
+            P = toolPieces();
+            cols = [0.2 0.6 0.3; 0.55 0.3 0.7];
             for q = 1:size(P, 1)
                 x = tToX(res, P(q, :));
                 tool.ov(end + 1) = patch(axTl, x([1 2 2 1]), yl([1 1 2 2]), cols(mod(q - 1, 2) + 1, :), ...
@@ -1796,7 +2167,8 @@ end
         x = tToX(S.res, tool.rng);
         if tlState.bars
             e = tToX(S.res, S.seg.runs(tool.run, :));
-            X = [min(e(1), x(1)), x(2); x(1), max(e(2), x(2))];  X = X([1 2 2 1], :);
+            X = [min(e(1), x(1)), x(2); x(1), max(e(2), x(2))];
+            X = X([1 2 2 1], :);
         else
             X = x([1 2 2 1]);
         end
@@ -1811,12 +2183,15 @@ end
             if tlState.bars
                 [t0, ~, nums] = lapsInside(res, tool.rng);
                 cropInfo.Text = 'No whole lap inside';
-                if ~isempty(nums), cropInfo.Text = sprintf('Laps %d to %d (%d valid), %s', min(nums), max(nums), numel(t0), durStr(diff(tool.rng))); end
+                if ~isempty(nums)
+                    cropInfo.Text = sprintf('Laps %d to %d (%d valid), %s', min(nums), max(nums), numel(t0), durStr(diff(tool.rng)));
+                end
             else
                 cropInfo.Text = sprintf('%s long, %.2f km driven', durStr(diff(tool.rng)), kmIn(tool.rng));
             end
         else
-            P = toolPieces();  n = size(P, 1);
+            P = toolPieces();
+            n = size(P, 1);
             if n < 2 && strcmp(splitHow.Value, 'click')
                 splitInfo.Text = 'Click on the preview to place split points.';
             elseif n < 2
@@ -1832,7 +2207,9 @@ end
         switch tool.kind
             case 'crop'
                 t = 'Drag the orange ends, or type the times  ·  the map shows the end you moved last  ·  then Apply (Esc cancels)';
-                if tlState.bars, t = 'Drag the orange ends to the first and last lap to keep  ·  the map shows the lap at that end  ·  then Apply (Esc cancels)'; end
+                if tlState.bars
+                    t = 'Drag the orange ends to the first and last lap to keep  ·  the map shows the lap at that end  ·  then Apply (Esc cancels)';
+                end
             case 'add'
                 t = 'Drag the orange ends over the stretch to make into a run, or type the times. Then Apply  ·  Esc cancels  ·  scroll to zoom';
             case 'split'
@@ -1860,11 +2237,23 @@ end
         if t >= R(1) && t <= R(2)
             L = S.res.laps(S.res.laps(:, LAP.run) == tool.run, :);
             e = [R(:); reshape(S.res.t(L(:, [LAP.startIdx, LAP.endIdx])), [], 1)];
-            if k == 1, e = e(e < tool.rng(2) - 1); else, e = e(e > tool.rng(1) + 1); end
-            if isempty(e), t = tool.rng(k);  return; end
-            [~, q] = min(abs(e - t));  t = e(q);
+            if k == 1
+                e = e(e < tool.rng(2) - 1);
+            else
+                e = e(e > tool.rng(1) + 1);
+            end
+            if isempty(e)
+                t = tool.rng(k);
+                return;
+            end
+            [~, q] = min(abs(e - t));
+            t = e(q);
         end
-        if k == 1, t = min(t, tool.rng(2) - 1); else, t = max(t, tool.rng(1) + 1); end
+        if k == 1
+            t = min(t, tool.rng(2) - 1);
+        else
+            t = max(t, tool.rng(1) + 1);
+        end
         t = min(max(t, tool.lim(1)), tool.lim(2));
     end
 
@@ -1872,8 +2261,11 @@ end
         % The crop on the lap bars, with a little slack at ends that are
         % exactly between laps, so that cutting the run again finds the same
         % laps: n valid laps chosen, kept left afterwards
-        rng = tool.rng;  R = S.seg.runs(tool.run, :);
-        want = lapsInside(S.res, rng);  n = numel(want);  kept = n;
+        rng = tool.rng;
+        R = S.seg.runs(tool.run, :);
+        want = lapsInside(S.res, rng);
+        n = numel(want);
+        kept = n;
         e = reshape(S.res.t(S.res.laps(S.res.laps(:, LAP.run) == tool.run, [LAP.startIdx, LAP.endIdx])), [], 1);
         on = [any(abs(e - rng(1)) < 0.02), any(abs(e - rng(2)) < 0.02)];
         if n == 0 || isequal(rng, R), return; end
@@ -1882,21 +2274,31 @@ end
 
     function applyTool()
         if isempty(tool.kind), return; end
-        R = S.seg.runs;  r = tool.run;
+        R = S.seg.runs;
+        r = tool.run;
         switch tool.kind
             case 'crop'
-                rng = sort(tool.rng);  note = '';
-                if diff(rng) < 1, edMsg.Text = 'A run must be at least 1 s long.';  return; end
+                rng = sort(tool.rng);
+                note = '';
+                if diff(rng) < 1
+                    edMsg.Text = 'A run must be at least 1 s long.';
+                    return;
+                end
                 if tlState.bars
                     [rng, kept, n] = barCrop();
-                    if kept < n, note = sprintf(' %d of %d valid laps kept.', kept, n); end
+                    if kept < n
+                        note = sprintf(' %d of %d valid laps kept.', kept, n);
+                    end
                 end
                 remember('Crop');
                 % keep cutting laps where they were cut: from the first one left
-                L = S.res.laps(S.res.laps(:, LAP.run) == r, :);  t0 = reshape(S.res.t(L(:, LAP.startIdx)), [], 1);
+                L = S.res.laps(S.res.laps(:, LAP.run) == r, :);
+                t0 = reshape(S.res.t(L(:, LAP.startIdx)), [], 1);
                 t0 = t0(t0 >= rng(1) & reshape(S.res.t(L(:, LAP.endIdx)), [], 1) <= rng(2));
                 old = S.seg.lapStarts >= R(r, 1) & S.seg.lapStarts <= R(r, 2);
-                if ~isempty(t0), S.seg.lapStarts = [S.seg.lapStarts(~old); t0(1)]; end
+                if ~isempty(t0)
+                    S.seg.lapStarts = [S.seg.lapStarts(~old); t0(1)];
+                end
                 S.seg.runs(r, :) = rng;
                 endTool('', false);
                 commitEdit(true, rng);
@@ -1904,26 +2306,44 @@ end
             case 'add'
                 rng = sort(tool.rng);
                 tMid = mean(rng);                       % keep clear of the neighbouring runs
-                before = R(:, 2) <= tMid;  after = R(:, 1) >= tMid;
-                if any(before), rng(1) = max(rng(1), max(R(before, 2))); end
-                if any(after),  rng(2) = min(rng(2), min(R(after, 1))); end
+                before = R(:, 2) <= tMid;
+                after = R(:, 1) >= tMid;
+                if any(before)
+                    rng(1) = max(rng(1), max(R(before, 2)));
+                end
+                if any(after)
+                    rng(2) = min(rng(2), min(R(after, 1)));
+                end
                 if diff(rng) < 1 || any(R(:, 1) < tMid & R(:, 2) > tMid)
-                    edMsg.Text = 'That stretch is inside an existing run.';  return;
+                    edMsg.Text = 'That stretch is inside an existing run.';
+                    return;
                 end
                 remember('Add run');
-                S.seg.runs(end + 1, :) = rng;  S.seg.runName{end + 1, 1} = '';  S.seg.group{end + 1, 1} = '';
+                S.seg.runs(end + 1, :) = rng;
+                S.seg.runName{end + 1, 1} = '';
+                S.seg.group{end + 1, 1} = '';
                 S.selGroup = '';
                 endTool('', false);
                 commitEdit(true, rng);
-                if ~isempty(S.sel), edMsg.Text = 'Run added.'; end   % else runSegment said why it was dropped
+                % else runSegment said why it was dropped
+                if ~isempty(S.sel)
+                    edMsg.Text = 'Run added.';
+                end
             case 'split'
-                P = toolPieces();  n = size(P, 1);
-                if n < 2, edMsg.Text = 'Nothing to split yet - place at least one split point.';  return; end
+                P = toolPieces();
+                n = size(P, 1);
+                if n < 2
+                    edMsg.Text = 'Nothing to split yet - place at least one split point.';
+                    return;
+                end
                 remember('Split');
-                nm = S.seg.runName{r};  g = S.seg.group{r};
+                nm = S.seg.runName{r};
+                g = S.seg.group{r};
                 isDefault = isempty(nm) || ~isempty(regexp(nm, '^Run \d+$', 'once'));
                 names = repmat({''}, n, 1);
-                if ~isDefault, names = arrayfun(@(q) sprintf('%s %c', nm, 'a' + q - 1), (1:n)', 'UniformOutput', false); end
+                if ~isDefault
+                    names = arrayfun(@(q) sprintf('%s %c', nm, 'a' + q - 1), (1:n)', 'UniformOutput', false);
+                end
                 if isempty(g) && keepChk.Value
                     if isDefault
                         g = sprintf('Stint %s-%s', clockStr(S.res, R(r, 1)), clockStr(S.res, R(r, 2)));
@@ -1935,7 +2355,11 @@ end
                 S.seg.runs = [R(1:r - 1, :); P; R(r + 1:end, :)];
                 S.seg.runName = [S.seg.runName(1:r - 1); names; S.seg.runName(r + 1:end)];
                 S.seg.group = [S.seg.group(1:r - 1); repmat({g}, n, 1); S.seg.group(r + 1:end)];
-                if keepChk.Value, S.selGroup = g; else, S.selGroup = ''; end
+                if keepChk.Value
+                    S.selGroup = g;
+                else
+                    S.selGroup = '';
+                end
                 endTool('', false);
                 commitEdit(true, R(r, :));
                 edMsg.Text = sprintf('%s split into %d runs.', nm, n);
@@ -1947,10 +2371,13 @@ end
         % Start (or cancel) drawing the lap line on the map
         if isempty(S.res) || ~isempty(tool.kind), return; end
         if lineDraw.step > 0
-            lineDraw.step = 0;  delete(lineDraw.marks(isgraphics(lineDraw.marks)));  lineDraw.marks = [];
+            lineDraw.step = 0;
+            delete(lineDraw.marks(isgraphics(lineDraw.marks)));
+            lineDraw.marks = [];
             edMsg.Text = 'Lap line cancelled.';
         else
-            lineDraw.step = 1;  lineDraw.pt = [];
+            lineDraw.step = 1;
+            lineDraw.pt = [];
             edMsg.Text = 'Click the first end of the lap line on the map (either side of the track).';
         end
         setEditorButtons();
@@ -1958,26 +2385,34 @@ end
 
     function placeLinePoint(x, y)
         if lineDraw.step == 1
-            lineDraw.pt = [x y];  lineDraw.step = 2;
+            lineDraw.pt = [x y];
+            lineDraw.step = 2;
             lineDraw.marks = plot(axMap, x, y, 'r+', 'MarkerSize', 14, 'LineWidth', 2, 'HitTest', 'off');
             edMsg.Text = 'Now click the other end of the lap line.';
             return;
         end
         L = [lineDraw.pt; x y];
-        lineDraw.step = 0;  delete(lineDraw.marks(isgraphics(lineDraw.marks)));  lineDraw.marks = [];
+        lineDraw.step = 0;
+        delete(lineDraw.marks(isgraphics(lineDraw.marks)));
+        lineDraw.marks = [];
         if norm(diff(L)) < 1
             edMsg.Text = 'The two ends were less than 1 m apart - press Draw lap line to try again.';
-            setEditorButtons();  return;
+            setEditorButtons();
+            return;
         end
         remember('Lap line');
         S.seg.lapLine = xyToLatLon(L, S.res.posOrigin);
         commitEdit(false);
         edMsg.Text = sprintf('Lap line set (%.0f m long). Laps are now cut where the car crosses it.', norm(diff(L)));
-        if any(S.view.laps(:, LAP.src) >= 3), edMsg.Text = 'Lap line set, but not used for skidpad runs: their laps are the circles.'; end
+        if any(S.view.laps(:, LAP.src) >= 3)
+            edMsg.Text = 'Lap line set, but not used for skidpad runs: their laps are the circles.';
+        end
     end
 
     function onClearLine()
-        if ~isempty(S.seg.lapLine), remember('Clear lap line'); end
+        if ~isempty(S.seg.lapLine)
+            remember('Clear lap line');
+        end
         S.seg.lapLine = [];
         commitEdit(false);
         edMsg.Text = 'Lap line removed: laps are cut from the gyro heading.';
@@ -1988,11 +2423,15 @@ end
         % Timeline + map on the Overview & runs tab
         if isempty(S.res), return; end
         hasInv = any(isfinite(S.res.vInv));
-        names = {'Lap times', 'GNSS speed', 'Inverter speed', 'Both speeds'};  vals = {'laps', 'gnss', 'inv', 'both'};
+        names = {'Lap times', 'GNSS speed', 'Inverter speed', 'Both speeds'};
+        vals = {'laps', 'gnss', 'inv', 'both'};
         n = 2 + 2 * hasInv;                             % no inverter speed in this log: not offered
-        if numel(tlSpeed.Items) ~= n, set(tlSpeed, 'Items', names(1:n), 'ItemsData', vals(1:n)); end
+        if numel(tlSpeed.Items) ~= n
+            set(tlSpeed, 'Items', names(1:n), 'ItemsData', vals(1:n));
+        end
         redrawTimeline();
-        delete(lineDraw.marks(isgraphics(lineDraw.marks)));  lineDraw.marks = [];
+        delete(lineDraw.marks(isgraphics(lineDraw.marks)));
+        lineDraw.marks = [];
         drawToolMap();
         showSelected();
         setHint();
@@ -2043,7 +2482,9 @@ end
         % runs have no laps, the whole session is selected, or Add run is
         % open): say why, above the timeline's title
         note = '';
-        if strcmp(tlSpeed.Value, 'laps'), note = 'Lap bars need selected runs with laps: showing GNSS speed'; end
+        if strcmp(tlSpeed.Value, 'laps')
+            note = 'Lap bars need selected runs with laps: showing GNSS speed';
+        end
     end
 
     function tf = selHasLaps()
@@ -2061,27 +2502,43 @@ end
         delBtn.Enable = idle && ~isempty(S.sel);
         lineBtn.Enable = hasPos && isempty(tool.kind);
         clearLineBtn.Enable = hasPos && isempty(tool.kind) && ~isempty(S.seg.lapLine);
-        if lineDraw.step > 0, lineBtn.Text = 'Cancel line'; else, lineBtn.Text = 'Draw lap line'; end
-        if ~hasPos, lineBtn.Tooltip = 'Needs GNSS position (latitude/longitude, CAN ID 0xD1) in the log'; end
+        if lineDraw.step > 0
+            lineBtn.Text = 'Cancel line';
+        else
+            lineBtn.Text = 'Draw lap line';
+        end
+        if ~hasPos
+            lineBtn.Tooltip = 'Needs GNSS position (latitude/longitude, CAN ID 0xD1) in the log';
+        end
         undoBtn.Enable = has && ~isempty(editHist.undo);
         redoBtn.Enable = has && ~isempty(editHist.redo);
         undoBtn.Tooltip = 'Undo the last edit to the runs, names, lap line or hand lap times (Ctrl+Z)';
         redoBtn.Tooltip = 'Redo the edit just undone (Ctrl+Y)';
-        if ~isempty(editHist.undo), undoBtn.Tooltip = sprintf('Undo: %s (Ctrl+Z)', editHist.undo{end}.what); end
-        if ~isempty(editHist.redo), redoBtn.Tooltip = sprintf('Redo: %s (Ctrl+Y)', editHist.redo{end}.what); end
+        if ~isempty(editHist.undo)
+            undoBtn.Tooltip = sprintf('Undo: %s (Ctrl+Z)', editHist.undo{end}.what);
+        end
+        if ~isempty(editHist.redo)
+            redoBtn.Tooltip = sprintf('Redo: %s (Ctrl+Y)', editHist.redo{end}.what);
+        end
     end
 
     function zoomTimeline(xl)
         % Set the timeline's x range (empty = whole log)
         if isempty(S.res), return; end
         full = tToX(S.res, S.res.t([1 end]))';
-        if isempty(xl), xl = full; end
+        if isempty(xl)
+            xl = full;
+        end
         xl = xl(:)';
         w = min(diff(xl), diff(full));
         xl = min(max(xl(1), full(1)), full(2) - w) + [0 w];
         tlState.xl = xl;
         xlim(axTl, xl);
-        if tlState.bars, setLapTicks(axTl, S.res, S.sel); else, setTimeTicks(axTl, S.res); end
+        if tlState.bars
+            setLapTicks(axTl, S.res, S.sel);
+        else
+            setTimeTicks(axTl, S.res);
+        end
         % scroll bar: its value is the left edge of the view; off when the
         % whole log is shown
         if w < diff(full) * 0.999
@@ -2089,7 +2546,9 @@ end
             tlScroll.Value = min(max(xl(1), full(1)), full(2) - w);
             tlScroll.Enable = 'on';
         else
-            tlScroll.Enable = 'off';  tlScroll.Limits = [0 1];  tlScroll.Value = 0;
+            tlScroll.Enable = 'off';
+            tlScroll.Limits = [0 1];
+            tlScroll.Value = 0;
         end
         if ~tlState.sliding                          % zoom slider: 0 = whole log, 1 = closest
             tlZoom.Value = min(max(log(w / diff(full)) / log(closest() / diff(full)), 0), 1);
@@ -2111,11 +2570,14 @@ end
         tlState.sliding = true;
         mid = mean(axTl.XLim);
         if ~isempty(S.res.runStart)
-            a = tToX(S.res, S.res.t(S.res.runStart));  b = tToX(S.res, S.res.t(S.res.runEnd));
+            a = tToX(S.res, S.res.t(S.res.runStart));
+            b = tToX(S.res, S.res.t(S.res.runEnd));
             if ~isempty(S.sel) && diff(axTl.XLim) > 0.99 * full
                 mid = (min(a(S.sel)) + max(b(S.sel))) / 2;
             elseif ~any(mid >= a(:) & mid <= b(:))
-                centre = (a(:) + b(:)) / 2;  [~, k] = min(abs(centre - mid));  mid = centre(k);
+                centre = (a(:) + b(:)) / 2;
+                [~, k] = min(abs(centre - mid));
+                mid = centre(k);
             end
         end
         zoomTimeline(mid + [-0.5 0.5] * w);
@@ -2133,27 +2595,36 @@ end
         % GNSS map: the tool's preview if a tool is open, else the selection
         if isempty(S.res), return; end
         mapState.stale = false;
-        sel = S.sel;  rng = zeros(0, 2);  ttl = '';  lap = lapShown();
+        sel = S.sel;
+        rng = zeros(0, 2);
+        ttl = '';
+        lap = lapShown();
         if lap > 0
             sel = [];                                   % one lap at a time, drawn below
         elseif any(strcmp(tool.kind, {'crop', 'add'}))
             % just the 20 s inside the end being moved: the whole run would
             % be every lap on top of each other
-            sel = [];  w = min(20, diff(tool.rng));
+            sel = [];
+            w = min(20, diff(tool.rng));
             if tool.end == 1
-                rng = tool.rng(1) + [0 w];  ttl = sprintf('First %.0f s of the run (green = start)', w);
+                rng = tool.rng(1) + [0 w];
+                ttl = sprintf('First %.0f s of the run (green = start)', w);
             else
-                rng = tool.rng(2) - [w 0];  ttl = sprintf('Last %.0f s of the run (white = end)', w);
+                rng = tool.rng(2) - [w 0];
+                ttl = sprintf('Last %.0f s of the run (white = end)', w);
             end
         elseif strcmp(tool.kind, 'split')
-            sel = [];  rng = toolPieces();
+            sel = [];
+            rng = toolPieces();
         end
         % same runs as when the map was drawn: only recolour the highlight
         % (much faster than redrawing every GNSS fix in the log)
         if mapState.ver ~= S.resVer || isempty(mapState.h) || ~isvalid(mapState.h.marker)
             mapState.h = plotGnssMap(axMap, S.res, sel, rng);
             mapState.ver = S.resVer;
-            if ~isempty(ttl), gnssHighlight(mapState.h, axMap, S.res, sel, rng, ttl); end
+            if ~isempty(ttl)
+                gnssHighlight(mapState.h, axMap, S.res, sel, rng, ttl);
+            end
         elseif lap == 0
             gnssHighlight(mapState.h, axMap, S.res, sel, rng, ttl);
         end
@@ -2166,7 +2637,10 @@ end
         % the app pans/zooms the map itself (see mapPan / onScroll), so the
         % built-in axes interactions are switched off; keep the user's view
         disableDefaultInteractivity(axMap);
-        try axMap.Toolbar.Visible = 'off'; catch, end
+        try
+            axMap.Toolbar.Visible = 'off';
+        catch
+        end
         mapState.raw = [axMap.XLim, axMap.YLim];
         fitMap();
         mapZoomer.Enable = ~isempty(S.res.posOrigin);
@@ -2193,7 +2667,11 @@ end
         oneLap = lapsOnMap();
         mapState.h.grey.Visible = ~oneLap && (othersChk.Value || nothing || oneEnd);
         mapState.h.same.Visible = oneLap && othersChk.Value;
-        if oneLap, othersChk.Text = 'Other laps'; else, othersChk.Text = 'Other runs'; end
+        if oneLap
+            othersChk.Text = 'Other laps';
+        else
+            othersChk.Text = 'Other runs';
+        end
     end
 
     function onLapChk()
@@ -2209,16 +2687,24 @@ end
         if isempty(mapState.h) || ~isvalid(mapState.h.marker) || isempty(S.res.posOrigin), return; end
         % look the time up (the clock has gaps where the logger was off, so
         % the sample number can't be worked out from the time)
-        t = S.res.t;  n = numel(t);
+        t = S.res.t;
+        n = numel(t);
         k = find(t >= tt, 1);
-        if isempty(k), k = n; end
-        if k > 1 && tt - t(k - 1) < t(k) - tt, k = k - 1; end
+        if isempty(k)
+            k = n;
+        end
+        if k > 1 && tt - t(k - 1) < t(k) - tt
+            k = k - 1;
+        end
         if ~isfinite(S.res.posX(k))
             % no GNSS fix on this sample: nearest one with a fix within 1 s
             w = max(1, k - 100):min(n, k + 100);
             w = w(isfinite(S.res.posX(w)) & abs(t(w) - tt) < 1);
             [~, q] = min(abs(t(w) - tt));
-            if isempty(q), set(mapState.h.marker, 'XData', NaN, 'YData', NaN);  return; end
+            if isempty(q)
+                set(mapState.h.marker, 'XData', NaN, 'YData', NaN);
+                return;
+            end
             k = w(q);
         end
         set(mapState.h.marker, 'XData', S.res.posX(k), 'YData', S.res.posY(k));
@@ -2230,7 +2716,10 @@ end
         % if allowed: so at most 2 refits for one size of the space.
         if ~isvalid(fig) || ~isvalid(axMap) || strcmp(fig.BeingDeleted, 'on'), return; end      % closing
         p = axMap.OuterPosition(3:4);
-        if any(abs(p - mapState.box) > 1), mapState.box = p;  mapState.fits = 0; end
+        if any(abs(p - mapState.box) > 1)
+            mapState.box = p;
+            mapState.fits = 0;
+        end
         if mapState.fits >= 2, return; end
         mapState.fits = mapState.fits + 1;
         fitMap();
@@ -2243,7 +2732,8 @@ end
         if isempty(S.res) || isempty(mapState.raw) || isempty(S.res.posOrigin), return; end
         p = axMap.InnerPosition;
         if any(p(3:4) < 20), return; end
-        L = mapState.raw;  k = p(4) / p(3);
+        L = mapState.raw;
+        k = p(4) / p(3);
         dx = max(diff(L(1:2)), diff(L(3:4)) / k);
         mapState.fit = [mean(L(1:2)) + [-0.5 0.5] * dx, mean(L(3:4)) + [-0.5 0.5] * dx * k];
         v = mapState.fit;
@@ -2252,7 +2742,8 @@ end
         end
         now = [axMap.XLim, axMap.YLim];
         if max(abs(now - v)) < 0.005 * diff(v(1:2)), return; end      % already there (also stops this repeating itself)
-        axMap.XLim = v(1:2);  axMap.YLim = v(3:4);
+        axMap.XLim = v(1:2);
+        axMap.YLim = v(3:4);
         syncMapZoom();
     end
 
@@ -2272,7 +2763,8 @@ end
                 p = axMap.InnerPosition;                  % pixels; with equal axes the larger
                 s = max(diff(mapState.pan.xl) / p(3), diff(mapState.pan.yl) / p(4));   % ratio is the real scale
                 d = (fig.CurrentPoint - mapState.pan.p0) * s;
-                axMap.XLim = mapState.pan.xl - d(1);  axMap.YLim = mapState.pan.yl - d(2);
+                axMap.XLim = mapState.pan.xl - d(1);
+                axMap.YLim = mapState.pan.yl - d(2);
             case 'stop'
                 mapState.pan = [];
                 mapState.view = [axMap.XLim, axMap.YLim];
@@ -2316,11 +2808,18 @@ end
         q = 0;
         if ~lapsOnMap(), return; end
         L = S.res.laps;
-        if mapState.lapVer == S.resVer && mapState.lap > 0 && ismember(L(mapState.lap, LAP.run), S.sel), q = mapState.lap;  return; end
+        if mapState.lapVer == S.resVer && mapState.lap > 0 && ismember(L(mapState.lap, LAP.run), S.sel)
+            q = mapState.lap;
+            return;
+        end
         k = find(ismember(L(:, LAP.run), S.sel));
-        if any(S.res.lapValid(k)), k = k(S.res.lapValid(k) > 0); end
+        if any(S.res.lapValid(k))
+            k = k(S.res.lapValid(k) > 0);
+        end
         [~, b] = min(L(k, LAP.time));
-        q = k(b);  mapState.lap = q;  mapState.lapVer = S.resVer;
+        q = k(b);
+        mapState.lap = q;
+        mapState.lapVer = S.resVer;
     end
 
     function followLap(t)
@@ -2329,7 +2828,8 @@ end
         q = find(reshape(S.res.t(L(:, LAP.startIdx)), [], 1) <= t & reshape(S.res.t(L(:, LAP.endIdx)), [], 1) > t & ismember(L(:, LAP.run), S.sel), 1);
         if isempty(q) || q == lapShown(), return; end
         sameRun = L(q, LAP.run) == L(lapShown(), LAP.run);
-        mapState.lap = q;  mapState.lapVer = S.resVer;
+        mapState.lap = q;
+        mapState.lapVer = S.resVer;
         if sameRun && ~mapState.stale && mapState.ver == S.resVer      % only the lap changes: much quicker
             markTimelineLap(tlState.h, S.res, q);
             showLapSoon(q);
@@ -2345,12 +2845,14 @@ end
             mapState.lapTimer = timer('StartDelay', 0.15, 'ExecutionMode', 'singleShot', 'TimerFcn', @(~, ~) showPendingLap());
         end
         mapState.lapPending = q;
-        stop(mapState.lapTimer);  start(mapState.lapTimer);
+        stop(mapState.lapTimer);
+        start(mapState.lapTimer);
     end
 
     function showPendingLap()
         if ~isvalid(fig) || isempty(S.res) || ~lapsOnMap() || mapState.ver ~= S.resVer, return; end
-        q = mapState.lapPending;  mapState.lapPending = 0;
+        q = mapState.lapPending;
+        mapState.lapPending = 0;
         if q == 0 || q ~= mapState.lap || isempty(mapState.h) || isempty(mapState.h.hi) || ~isvalid(mapState.h.hi), return; end   % moved on since, or no map
         gnssLap(mapState.h, axMap, S.res, q, false);
     end
@@ -2358,8 +2860,11 @@ end
     % ---- 3.13 Overview & runs: mouse and keys on the timeline and map -------
     % mouse handling for the preview (called from onMouseDown/Move/Up)
     function [inside, x, y] = pointerIn(ax)
-        cp = ax.CurrentPoint;  x = cp(1, 1);  y = cp(1, 2);
-        xl = ax.XLim;  yl = ax.YLim;
+        cp = ax.CurrentPoint;
+        x = cp(1, 1);
+        y = cp(1, 2);
+        xl = ax.XLim;
+        yl = ax.YLim;
         inside = x >= xl(1) && x <= xl(2) && y >= yl(1) && y <= yl(2);
     end
 
@@ -2382,19 +2887,27 @@ end
         end
         if isempty(h), return; end
         [d, kk] = min(abs(h - t));
-        if d <= edgeTolT(), k = kk; end
+        if d <= edgeTolT()
+            k = kk;
+        end
     end
 
     function editorDown()
         if isempty(S.res) || isempty(tlState.h), return; end
         if lineDraw.step > 0
             [onMap, mx, my] = pointerIn(axMap);
-            if onMap, placeLinePoint(mx, my); end
+            if onMap
+                placeLinePoint(mx, my);
+            end
             return;
         end
         if ~isempty(S.res.posOrigin) && pointerIn(axMap)
             % map: drag to move it, double-click to fit it to the data again
-            if strcmp(fig.SelectionType, 'open'), mapResetView(); else, mapPan('start'); end
+            if strcmp(fig.SelectionType, 'open')
+                mapResetView();
+            else
+                mapPan('start');
+            end
             return;
         end
         [onTl, x] = pointerIn(axTl);
@@ -2408,23 +2921,31 @@ end
                 % grab the nearest end, or move it to where you clicked
                 [~, k] = min(abs(tool.rng - t));
                 if tlState.bars
-                    tool.drag = k;  editorMove();  return;
+                    tool.drag = k;
+                    editorMove();
+                    return;
                 end
-                tool.rng(k) = t;  clampRange();
+                tool.rng(k) = t;
+                clampRange();
                 [~, tool.drag] = min(abs(tool.rng - t));
-                drawToolOverlay();  updateToolInfo();
+                drawToolOverlay();
+                updateToolInfo();
             case 'split'
                 if ~strcmp(splitHow.Value, 'click')
-                    edMsg.Text = 'Switch to "At points I click" to place split points by hand.';  return;
+                    edMsg.Text = 'Switch to "At points I click" to place split points by hand.';
+                    return;
                 end
                 k = nearHandle(t);
                 if k > 0 && strcmp(how, 'alt')
-                    tool.pts(k) = [];  refreshTool();
+                    tool.pts(k) = [];
+                    refreshTool();
                 elseif k > 0
                     tool.drag = k;
                 elseif t > tool.rng(1) + 1 && t < tool.rng(2) - 1
-                    tool.pts(end + 1) = t;  tool.drag = numel(tool.pts);
-                    drawToolOverlay();  updateToolInfo();
+                    tool.pts(end + 1) = t;
+                    tool.drag = numel(tool.pts);
+                    drawToolOverlay();
+                    updateToolInfo();
                 end
         end
     end
@@ -2435,7 +2956,11 @@ end
         r = find(t >= R(:, 1) & t <= R(:, 2), 1);
         if isempty(r), return; end
         if any(strcmp(how, {'extend', 'alt'}))
-            if ismember(r, S.sel), S.sel = setdiff(S.sel, r); else, S.sel = unique([S.sel, r]); end
+            if ismember(r, S.sel)
+                S.sel = setdiff(S.sel, r);
+            else
+                S.sel = unique([S.sel, r]);
+            end
         else
             S.sel = r;
         end
@@ -2445,22 +2970,35 @@ end
     end
 
     function editorMove()
-        if isempty(S.res) || isempty(tlState.h) || ~isvalid(tlState.h.cursor), fig.Pointer = 'arrow';  return; end
-        if ~isempty(mapState.pan), mapPan('move');  return; end
+        if isempty(S.res) || isempty(tlState.h) || ~isvalid(tlState.h.cursor)
+            fig.Pointer = 'arrow';
+            return;
+        end
+        if ~isempty(mapState.pan)
+            mapPan('move');
+            return;
+        end
         [onTl, x] = pointerIn(axTl);
-        xl = axTl.XLim;  x = min(max(x, xl(1)), xl(2));
+        xl = axTl.XLim;
+        x = min(max(x, xl(1)), xl(2));
         t = xToT(S.res, x);
         if tool.drag > 0
             if any(strcmp(tool.kind, {'crop', 'add'}))
                 if tlState.bars
-                    t = snapToLap(t, tool.drag);  x = tToX(S.res, t);
+                    t = snapToLap(t, tool.drag);
+                    x = tToX(S.res, t);
                     followLap(t + 0.05 * (3 - 2 * tool.drag));      % the lap just inside this end
                 end
                 tool.rng(tool.drag) = min(max(t, tool.lim(1)), tool.lim(2));
-                if tool.rng(1) > tool.rng(2), tool.rng = fliplr(tool.rng);  tool.drag = 3 - tool.drag; end
+                if tool.rng(1) > tool.rng(2)
+                    tool.rng = fliplr(tool.rng);
+                    tool.drag = 3 - tool.drag;
+                end
                 xr = tToX(S.res, tool.rng);
                 if numel(tool.ov) >= 3 && all(isgraphics(tool.ov(1:3)))
-                    tool.ov(1).XData = bandX();  tool.ov(2).XData = xr([1 1]);  tool.ov(3).XData = xr([2 2]);
+                    tool.ov(1).XData = bandX();
+                    tool.ov(2).XData = xr([1 1]);
+                    tool.ov(3).XData = xr([2 2]);
                 end
                 updateToolInfo();
             else
@@ -2469,10 +3007,16 @@ end
             end
         end
         if onTl || tool.drag > 0
-            if tool.drag == 0 && lapsOnMap(), followLap(t); end
+            if tool.drag == 0 && lapsOnMap()
+                followLap(t);
+            end
             tlState.h.cursor.XData = [x x];
             showOnMap(t);
-            if tool.drag > 0 || nearHandle(t) > 0, fig.Pointer = 'left'; else, fig.Pointer = 'arrow'; end
+            if tool.drag > 0 || nearHandle(t) > 0
+                fig.Pointer = 'left';
+            else
+                fig.Pointer = 'arrow';
+            end
         else
             tlState.h.cursor.XData = [NaN NaN];
             restMarker();
@@ -2488,15 +3032,24 @@ end
     end
 
     function editorUp()
-        if ~isempty(mapState.pan), mapPan('stop');  return; end
+        if ~isempty(mapState.pan)
+            mapPan('stop');
+            return;
+        end
         if tool.drag == 0, return; end
-        if any(strcmp(tool.kind, {'crop', 'add'})), setEnd(tool.drag); end
+        if any(strcmp(tool.kind, {'crop', 'add'}))
+            setEnd(tool.drag);
+        end
         tool.drag = 0;
-        if strcmp(tool.kind, 'split'), tool.pts = sort(tool.pts); end
+        if strcmp(tool.kind, 'split')
+            tool.pts = sort(tool.pts);
+        end
         refreshTool();
         if strcmp(tool.kind, 'crop') && tlState.bars
             [~, kept, n] = barCrop();
-            if kept < n, cropInfo.Text = sprintf('%s: %d of them kept', cropInfo.Text, kept); end
+            if kept < n
+                cropInfo.Text = sprintf('%s: %d of them kept', cropInfo.Text, kept);
+            end
         end
     end
 
@@ -2519,14 +3072,24 @@ end
         % tool or the lap line
         if any(strcmp(evt.Modifier, 'control'))
             switch evt.Key
-                case 's', onSave();  return;
-                case 'z', onUndo();  return;
-                case 'y', onRedo();  return;
+                case 's'
+                    onSave();
+                    return;
+                case 'z'
+                    onUndo();
+                    return;
+                case 'y'
+                    onRedo();
+                    return;
             end
         end
         if ~strcmp(evt.Key, 'escape'), return; end
-        if ~isempty(tool.kind), endTool('Cancelled.'); end
-        if lineDraw.step > 0, onLineButton(); end
+        if ~isempty(tool.kind)
+            endTool('Cancelled.');
+        end
+        if lineDraw.step > 0
+            onLineButton();
+        end
     end
 
     % ---- 3.14 Corners tab filters -------------------------------------------
@@ -2535,10 +3098,14 @@ end
         % the run), keeping the current choices where possible.
         res = S.view;
         if isempty(res), return; end
-        prevRun = cfRun.Value;  prevCorner = cfCorner.Value;
+        prevRun = cfRun.Value;
+        prevCorner = cfCorner.Value;
         n = numel(res.runName);
-        cfRun.Items = [{'All runs'}, res.runName(:)'];  cfRun.ItemsData = num2cell(0:n);
-        if isnumeric(prevRun) && prevRun <= n, cfRun.Value = prevRun; end
+        cfRun.Items = [{'All runs'}, res.runName(:)'];
+        cfRun.ItemsData = num2cell(0:n);
+        if isnumeric(prevRun) && prevRun <= n
+            cfRun.Value = prevRun;
+        end
         r = cfRun.Value;
         if r == 0
             turnNos = res.corners(:, CRN.turn);
@@ -2548,7 +3115,9 @@ end
         nums = unique(turnNos(turnNos > 0))';
         cfCorner.Items = [{'All corners'}, arrayfun(@(q) sprintf('T%d', q), nums, 'UniformOutput', false), {'Unnamed'}];
         cfCorner.ItemsData = num2cell([0, nums, -1]);   % 0 = all, -1 = unnamed
-        if isnumeric(prevCorner) && ismember(prevCorner, [0, nums, -1]), cfCorner.Value = prevCorner; end
+        if isnumeric(prevCorner) && ismember(prevCorner, [0, nums, -1])
+            cfCorner.Value = prevCorner;
+        end
         updateCorners();
     end
 
@@ -2556,14 +3125,24 @@ end
         % true for the corner passes that pass every filter
         C = S.view.corners;
         keep = true(size(C, 1), 1);
-        if cfRun.Value ~= 0,     keep = keep & C(:, CRN.run) == cfRun.Value; end
-        if cfCorner.Value > 0,   keep = keep & C(:, CRN.turn) == cfCorner.Value; end
-        if cfCorner.Value == -1, keep = keep & C(:, CRN.turn) == 0; end
-        if cfDir.Value ~= 0,     keep = keep & C(:, CRN.dir) == cfDir.Value; end
+        if cfRun.Value ~= 0
+            keep = keep & C(:, CRN.run) == cfRun.Value;
+        end
+        if cfCorner.Value > 0
+            keep = keep & C(:, CRN.turn) == cfCorner.Value;
+        end
+        if cfCorner.Value == -1
+            keep = keep & C(:, CRN.turn) == 0;
+        end
+        if cfDir.Value ~= 0
+            keep = keep & C(:, CRN.dir) == cfDir.Value;
+        end
         keep = keep & C(:, CRN.radius)  >= cfRmin.Value & C(:, CRN.radius)  <= cfRmax.Value;
         keep = keep & C(:, CRN.apexKmh) >= cfVmin.Value & C(:, CRN.apexKmh) <= cfVmax.Value;
         keep = keep & C(:, CRN.peakG)   >= cfGmin.Value;
-        if cfValid.Value, keep = keep & S.cValid; end
+        if cfValid.Value
+            keep = keep & S.cValid;
+        end
     end
 
     function updateCorners()
@@ -2581,9 +3160,14 @@ end
     end
 
     function resetCornerFilters()
-        cfRun.Value = 0;  cfDir.Value = 0;
-        cfRmin.Value = 0;  cfRmax.Value = 60;  cfVmin.Value = 0;  cfVmax.Value = 200;
-        cfGmin.Value = 0;  cfValid.Value = false;
+        cfRun.Value = 0;
+        cfDir.Value = 0;
+        cfRmin.Value = 0;
+        cfRmax.Value = 60;
+        cfVmin.Value = 0;
+        cfVmax.Value = 200;
+        cfGmin.Value = 0;
+        cfValid.Value = false;
         onCornerRunPicked();
         cfCorner.Value = 0;
         updateCorners();
@@ -2609,8 +3193,13 @@ end
         inGroup = zeros(1, 0);
         for q = 1:numel(nodes)
             d = nodes(q).NodeData;
-            if strcmp(d.kind, 'log'), sets = sets([]);  return; end
-            if strcmp(d.kind, 'group'), inGroup = [inGroup, d.runs]; end %#ok<AGROW>
+            if strcmp(d.kind, 'log')
+                sets = sets([]);
+                return;
+            end
+            if strcmp(d.kind, 'group')
+                inGroup = [inGroup, d.runs]; %#ok<AGROW>
+            end
         end
         for q = 1:numel(nodes)
             d = nodes(q).NodeData;
@@ -2622,9 +3211,14 @@ end
                 nm = S.res.runName{d.runs};
             end
             [ok, v] = ismember(d.runs, S.sel);            % S.res run -> S.view run
-            if any(ok), sets(end + 1) = struct('name', nm, 'runs', v(ok)); end %#ok<AGROW>
+            if any(ok)
+                sets(end + 1) = struct('name', nm, 'runs', v(ok)); %#ok<AGROW>
+            end
         end
-        if numel(sets) < 2, sets = sets([]); end          % one group alone: compare its runs
+        % one group alone: compare its runs
+        if numel(sets) < 2
+            sets = sets([]);
+        end
     end
 
     % ---- 3.16 Plot tabs -----------------------------------------------------
@@ -2640,9 +3234,13 @@ end
         cfg = plotTabCfg(cfg);
         tb = uitab(tabs, 'Title', cfg.title);
         addTabMenu(tb);
-        g1 = uigridlayout(tb, [1 2]);  g1.ColumnWidth = {250, '1x'};
-        c = uigridlayout(g1, [9 2]);  c.Padding = [0 0 0 0];  c.RowSpacing = 5;
-        c.ColumnWidth = {48, '1x'};  c.RowHeight = {24, 24, 24, 24, 20, '1x', 24, 24, 26};
+        g1 = uigridlayout(tb, [1 2]);
+        g1.ColumnWidth = {250, '1x'};
+        c = uigridlayout(g1, [9 2]);
+        c.Padding = [0 0 0 0];
+        c.RowSpacing = 5;
+        c.ColumnWidth = {48, '1x'};
+        c.RowHeight = {24, 24, 24, 24, 20, '1x', 24, 24, 26};
         edited = @(~, ~) onPlotEdit(tb);
         h = struct();
         uilabel(c, 'Text', 'Name:');
@@ -2656,8 +3254,10 @@ end
             'Tooltip', 'Show the whole run, all its laps on top of each other, or only one lap (with laps, time and distance count from the start of the lap)');
         uilabel(c, 'Text', 'X axis:');
         h.x = uidropdown(c, 'ValueChangedFcn', edited, 'Tooltip', 'Time and distance count from the start of the run, or of the lap if Lap shows laps');
-        lb = uilabel(c, 'Text', 'Y axis: tick one or more channels');  lb.Layout.Column = [1 2];
-        h.y = uitree(c, 'checkbox', 'CheckedNodesChangedFcn', edited);  h.y.Layout.Column = [1 2];
+        lb = uilabel(c, 'Text', 'Y axis: tick one or more channels');
+        lb.Layout.Column = [1 2];
+        h.y = uitree(c, 'checkbox', 'CheckedNodesChangedFcn', edited);
+        h.y.Layout.Column = [1 2];
         uilabel(c, 'Text', 'Layout:');
         h.layout = uidropdown(c, 'Items', {'One plot', 'A panel per unit'}, 'ItemsData', {'one', 'stack'}, ...
             'Value', cfg.layout, 'ValueChangedFcn', edited, 'Tooltip', ...
@@ -2667,7 +3267,10 @@ end
         h.style = uidropdown(c, 'Items', {'Automatic', 'Lines', 'Dots'}, 'ItemsData', {'auto', 'line', 'dots'}, ...
             'Value', cfg.style, 'ValueChangedFcn', edited, 'Tooltip', ...
             'Automatic: lines against time or distance, dots when one channel is plotted against another');
-        btns = uigridlayout(c, [1 2]);  btns.Padding = [0 0 0 0];  btns.ColumnSpacing = 6;  btns.Layout.Column = [1 2];
+        btns = uigridlayout(c, [1 2]);
+        btns.Padding = [0 0 0 0];
+        btns.ColumnSpacing = 6;
+        btns.Layout.Column = [1 2];
         uibutton(btns, 'Text', 'Duplicate', 'ButtonPushedFcn', @(~, ~) onDuplicatePlot(tb), ...
             'Tooltip', 'New plot tab starting from this one');
         uibutton(btns, 'Text', 'Close tab', 'ButtonPushedFcn', @(~, ~) onCloseTab(tb));
@@ -2681,41 +3284,69 @@ end
         % List the runs and the channels this log has, keeping the tab's
         % choices. Run dropdown: a run number, 0 = overlay the runs selected
         % now, -2 = the overlay it shows, -3 = follow the tree
-        h = plotTabs(k).h;  cfg = plotTabs(k).cfg;  V = S.res;
+        h = plotTabs(k).h;
+        cfg = plotTabs(k).cfg;
+        V = S.res;
         if isempty(V) || isempty(V.runName)
-            h.run.Items = {'-'};  h.run.ItemsData = {-1};
+            h.run.Items = {'-'};
+            h.run.ItemsData = {-1};
         else
             r = plotRuns(k);
             items = [V.runName(:)', {'Runs selected in the tree now (overlaid)', 'Follow the session tree'}];
             vals = num2cell([1:numel(V.runName), 0, -3]);
-            if cfg.follow, now = -3;
-            elseif isscalar(r), now = r;
+            if cfg.follow
+                now = -3;
+            elseif isscalar(r)
+                now = r;
             else
-                now = -2;  items = [{[strjoin(V.runName(r), ' + ') ' (overlaid)']}, items];  vals = [{-2}, vals];
+                now = -2;
+                items = [{[strjoin(V.runName(r), ' + ') ' (overlaid)']}, items];
+                vals = [{-2}, vals];
             end
-            h.run.Items = items;  h.run.ItemsData = vals;  h.run.Value = now;
+            h.run.Items = items;
+            h.run.ItemsData = vals;
+            h.run.Value = now;
             % lap dropdown: a lap number, 0 = whole run, -1 = best lap, -2 = all laps
             if isscalar(r)
                 [items, vals] = lapItems(V, r);
-                best = 'Best lap (none in this run)';  if V.bestLap(r) > 0, best = sprintf('Best lap (lap %d)', V.bestLap(r)); end
-                items = [{'Whole run', 'All laps (overlaid)', best}, items];  vals = [{0, -2, -1}, vals];
+                best = 'Best lap (none in this run)';
+                if V.bestLap(r) > 0
+                    best = sprintf('Best lap (lap %d)', V.bestLap(r));
+                end
+                items = [{'Whole run', 'All laps (overlaid)', best}, items];
+                vals = [{0, -2, -1}, vals];
             else
-                items = {'Whole runs', 'All laps of each run (overlaid)', 'Best lap of each run'};  vals = {0, -2, -1};
+                items = {'Whole runs', 'All laps of each run (overlaid)', 'Best lap of each run'};
+                vals = {0, -2, -1};
             end
-            now = plotLaps(k, r);  now = now(1);
-            if strcmp(cfg.lap, 'best'), now = -1; elseif strcmp(cfg.lap, 'each'), now = -2; end
-            h.lap.Items = items;  h.lap.ItemsData = vals;  h.lap.Value = now;
+            now = plotLaps(k, r);
+            now = now(1);
+            if strcmp(cfg.lap, 'best')
+                now = -1;
+            elseif strcmp(cfg.lap, 'each')
+                now = -2;
+            end
+            h.lap.Items = items;
+            h.lap.ItemsData = vals;
+            h.lap.Value = now;
         end
         [xi, xk, yi, yk] = plotTabItems(V);
         if ~ismember(cfg.x, xk)                                % saved channel this log doesn't have
-            xi{end + 1} = [cfg.x ' (not in this log)'];  xk{end + 1} = cfg.x;
+            xi{end + 1} = [cfg.x ' (not in this log)'];
+            xk{end + 1} = cfg.x;
         end
-        h.x.Items = xi;  h.x.ItemsData = xk;  h.x.Value = cfg.x;
+        h.x.Items = xi;
+        h.x.ItemsData = xk;
+        h.x.Value = cfg.x;
         have = {};
-        if ~isempty(h.y.Children), have = {h.y.Children.NodeData}; end
+        if ~isempty(h.y.Children)
+            have = {h.y.Children.NodeData};
+        end
         if ~isequal(have, yk)
             delete(h.y.Children);
-            for q = 1:numel(yk), uitreenode(h.y, 'Text', yi{q}, 'NodeData', yk{q}); end
+            for q = 1:numel(yk)
+                uitreenode(h.y, 'Text', yi{q}, 'NodeData', yk{q});
+            end
         end
         kids = h.y.Children;
         h.y.CheckedNodes = kids(ismember({kids.NodeData}, cfg.y));
@@ -2726,41 +3357,70 @@ end
         % found again by time: the run that overlaps it most. If none does
         % (nothing chosen yet, or deleted): the first run selected now, with
         % laps if it shows all laps.
-        cfg = plotTabs(k).cfg;  res = S.res;
-        sel = S.sel;  if isempty(sel), sel = 1:numel(res.runName); end
-        if cfg.follow, r = sel;  return; end
-        a = reshape(res.t(res.runStart), [], 1);  b = reshape(res.t(res.runEnd), [], 1);  r = zeros(1, 0);
+        cfg = plotTabs(k).cfg;
+        res = S.res;
+        sel = S.sel;
+        if isempty(sel)
+            sel = 1:numel(res.runName);
+        end
+        if cfg.follow
+            r = sel;
+            return;
+        end
+        a = reshape(res.t(res.runStart), [], 1);
+        b = reshape(res.t(res.runEnd), [], 1);
+        r = zeros(1, 0);
         for q = 1:size(cfg.runs, 1)
             [both, m] = max(min(b, cfg.runs(q, 2)) - max(a, cfg.runs(q, 1)));
-            if both > 0, r(end + 1) = m; end %#ok<AGROW>
+            if both > 0
+                r(end + 1) = m; %#ok<AGROW>
+            end
         end
         r = unique(r);
         if ~isempty(r), return; end
-        if strcmp(cfg.lap, 'each'), sel = [sel(ismember(sel, res.laps(:, LAP.run))), sel]; end
+        if strcmp(cfg.lap, 'each')
+            sel = [sel(ismember(sel, res.laps(:, LAP.run))), sel];
+        end
         r = sel(1);
     end
 
     function n = plotLaps(k, r)
         % The lap of each run r that plot tab k shows (0 = the whole run, -1 = every lap). A
         % chosen lap is found again by time, so it survives a crop.
-        res = S.res;  n = zeros(1, numel(r));  want = plotTabs(k).cfg.lap;
-        if strcmp(want, 'best'), n(:) = res.bestLap(r);  return; end
-        if strcmp(want, 'each'), n(:) = -1;  return; end
+        res = S.res;
+        n = zeros(1, numel(r));
+        want = plotTabs(k).cfg.lap;
+        if strcmp(want, 'best')
+            n(:) = res.bestLap(r);
+            return;
+        end
+        if strcmp(want, 'each')
+            n(:) = -1;
+            return;
+        end
         if ~isnumeric(want) || ~isscalar(r), return; end
         L = res.laps(res.laps(:, LAP.run) == r, :);
         if isempty(L), return; end
-        a = reshape(res.t(L(:, LAP.startIdx)), [], 1);  b = reshape(res.t(L(:, LAP.endIdx)), [], 1);
+        a = reshape(res.t(L(:, LAP.startIdx)), [], 1);
+        b = reshape(res.t(L(:, LAP.endIdx)), [], 1);
         [both, m] = max(min(b, want(2)) - max(a, want(1)));
-        if both > 0.5 * diff(want), n = L(m, LAP.num); end
+        if both > 0.5 * diff(want)
+            n = L(m, LAP.num);
+        end
     end
 
     function onPlotLap(tb)
         % A lap chosen in a plot tab's Lap dropdown
-        k = findPlotTab(tb);  v = plotTabs(k).h.lap.Value;  res = S.res;
+        k = findPlotTab(tb);
+        v = plotTabs(k).h.lap.Value;
+        res = S.res;
         if isempty(res), return; end
-        if v == 0, plotTabs(k).cfg.lap = 'all';
-        elseif v == -1, plotTabs(k).cfg.lap = 'best';
-        elseif v == -2, plotTabs(k).cfg.lap = 'each';
+        if v == 0
+            plotTabs(k).cfg.lap = 'all';
+        elseif v == -1
+            plotTabs(k).cfg.lap = 'best';
+        elseif v == -2
+            plotTabs(k).cfg.lap = 'each';
         else
             q = find(res.laps(:, LAP.run) == plotRuns(k) & res.laps(:, LAP.num) == v, 1);
             plotTabs(k).cfg.lap = reshape(res.t(res.laps(q, [LAP.startIdx LAP.endIdx])), 1, 2);
@@ -2779,11 +3439,21 @@ end
 
     function onPlotRun(tb)
         % A run chosen in a plot tab's Run dropdown
-        k = findPlotTab(tb);  v = plotTabs(k).h.run.Value;  res = S.res;
+        k = findPlotTab(tb);
+        v = plotTabs(k).h.run.Value;
+        res = S.res;
         if isempty(res) || v == -1 || v == -2, return; end
         plotTabs(k).cfg.follow = v == -3;
-        if isnumeric(plotTabs(k).cfg.lap), plotTabs(k).cfg.lap = 'all'; end      % that lap was of the old run
-        if v == 0, v = S.sel;  if isempty(v), v = 1:numel(res.runName); end, end
+        % that lap was of the old run
+        if isnumeric(plotTabs(k).cfg.lap)
+            plotTabs(k).cfg.lap = 'all';
+        end
+        if v == 0
+            v = S.sel;
+            if isempty(v)
+                v = 1:numel(res.runName);
+            end
+        end
         if ~plotTabs(k).cfg.follow
             plotTabs(k).cfg.runs = [reshape(res.t(res.runStart(v)), [], 1), reshape(res.t(res.runEnd(v)), [], 1)];
         end
@@ -2794,38 +3464,55 @@ end
 
     function tf = plotIsCurrent(k)
         % Does plot tab k already show its runs, as analysed now?
-        p = plotTabs(k);  r = plotRuns(k);
+        p = plotTabs(k);
+        r = plotRuns(k);
         tf = ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && isequal(p.view.key, {p.cfg.x, r, plotLaps(k, r), S.resVer, S.res.runName(r)});
     end
 
     function drawPlotTab(k)
         if isempty(k) || isempty(S.view), return; end
         keepPlotRuns(k);
-        p = plotTabs(k);  r = plotRuns(k);  n = plotLaps(k, r);
+        p = plotTabs(k);
+        r = plotRuns(k);
+        n = plotLaps(k, r);
         % changing the channels or layout keeps the x zoom; a new run,
         % lap or x axis starts from the full range
-        key = {p.cfg.x, r, n, S.resVer, S.res.runName(r)};  xl = [];
+        key = {p.cfg.x, r, n, S.resVer, S.res.runName(r)};
+        xl = [];
         if ~isempty(p.view) && isequal(p.view.key, key) && all(isvalid(p.axs)) && ~isequal(p.axs(1).XLim, p.view.full)
             xl = p.axs(1).XLim;
         end
         [p.tl, p.axs] = plotXY(p.h.panel, S.res, r, p.cfg, n);
         p.view = struct('key', {key}, 'full', p.axs(1).XLim);
-        if ~isempty(xl), xlim(p.axs(1), xl); end
+        if ~isempty(xl)
+            xlim(p.axs(1), xl);
+        end
         plotTabs(k) = p;
     end
 
     function onPlotEdit(tb)
         % A control on a plot tab was changed
-        k = findPlotTab(tb);  h = plotTabs(k).h;  old = plotTabs(k).cfg;
-        nodes = h.y.Children;  listed = {nodes.NodeData};  ticked = {};
-        if ~isempty(h.y.CheckedNodes), ticked = {h.y.CheckedNodes.NodeData}; end
+        k = findPlotTab(tb);
+        h = plotTabs(k).h;
+        old = plotTabs(k).cfg;
+        nodes = h.y.Children;
+        listed = {nodes.NodeData};
+        ticked = {};
+        if ~isempty(h.y.CheckedNodes)
+            ticked = {h.y.CheckedNodes.NodeData};
+        end
         cfg = old;
-        cfg.x = h.x.Value;  cfg.layout = h.layout.Value;  cfg.style = h.style.Value;
+        cfg.x = h.x.Value;
+        cfg.layout = h.layout.Value;
+        cfg.style = h.style.Value;
         % channels in list order; ones this log lacks stay chosen for logs that have them
         cfg.y = [listed(ismember(listed, ticked)), old.y(~ismember(old.y, listed))];
-        if isempty(strtrim(h.name.Value)), h.name.Value = old.title; end
+        if isempty(strtrim(h.name.Value))
+            h.name.Value = old.title;
+        end
         cfg.title = strtrim(h.name.Value);
-        plotTabs(k).cfg = cfg;  tb.Title = cfg.title;
+        plotTabs(k).cfg = cfg;
+        tb.Title = cfg.title;
         drawTabBar();
         setDirty(true);
         rememberTabs();
@@ -2834,9 +3521,18 @@ end
 
     function onPickPlot(q)
         % A new plot from the "+" tab; names already used get a number
-        names = {};  if ~isempty(plotTabs), a = [plotTabs.cfg];  names = {a.title}; end
-        cfg = PLOTS{q, 3};  cfg.title = PLOTS{q, 1};  n = 1;
-        while ismember(cfg.title, names), n = n + 1;  cfg.title = sprintf('%s %d', PLOTS{q, 1}, n); end
+        names = {};
+        if ~isempty(plotTabs)
+            a = [plotTabs.cfg];
+            names = {a.title};
+        end
+        cfg = PLOTS{q, 3};
+        cfg.title = PLOTS{q, 1};
+        n = 1;
+        while ismember(cfg.title, names)
+            n = n + 1;
+            cfg.title = sprintf('%s %d', PLOTS{q, 1}, n);
+        end
         showNewPlot(addPlotTab(cfg));
     end
 
@@ -2862,28 +3558,42 @@ end
     function showTab(tb)
         tabs.SelectedTab = tb;
         drawTabBar();
-        if tb == tabRuns && mapState.stale, drawToolMap(); end
+        if tb == tabRuns && mapState.stale
+            drawToolMap();
+        end
     end
 
     function drawTabBar()
         % One button per tab, plus a close button on those that can be
         % closed. Rebuilt only when tabs were opened or closed; otherwise
         % just the names and the highlight are updated.
-        kids = tabs.Children;  n = numel(kids);
+        kids = tabs.Children;
+        n = numel(kids);
         if numel(bar.tabs) ~= n || ~all(bar.tabs == kids)
             delete(tabBar.Children);
-            bar.tabs = kids;  bar.btn = gobjects(1, n);  bar.x = gobjects(1, n);  bar.on = NaN(1, n);
+            bar.tabs = kids;
+            bar.btn = gobjects(1, n);
+            bar.x = gobjects(1, n);
+            bar.on = NaN(1, n);
             for q = 1:n
-                tb = kids(q);  fixed = q <= 3;                       % "+", Overview & runs, Log
+                % "+", Overview & runs, Log
+                tb = kids(q);
+                fixed = q <= 3;
                 b = uibutton(tabBar, 'Text', tb.Title, 'ButtonPushedFcn', @(~, ~) onBarClicked(tb));
-                b.Layout.Row = 1;  b.Layout.Column = 3 * q - 2;
-                if fixed, b.Layout.Column = 3 * q - [2 1];  end
+                b.Layout.Row = 1;
+                b.Layout.Column = 3 * q - 2;
+                if fixed
+                    b.Layout.Column = 3 * q - [2 1];
+                end
                 bar.btn(q) = b;
-                if q == 1, b.Tooltip = 'Pick the tabs you want'; end
+                if q == 1
+                    b.Tooltip = 'Pick the tabs you want';
+                end
                 if fixed, continue; end
                 b.ContextMenu = tb.ContextMenu;
                 b = uibutton(tabBar, 'Text', char(10005), 'Tooltip', 'Close this tab', 'ButtonPushedFcn', @(~, ~) onCloseTab(tb));
-                b.Layout.Row = 1;  b.Layout.Column = 3 * q - 1;
+                b.Layout.Row = 1;
+                b.Layout.Column = 3 * q - 1;
                 bar.x(q) = b;
             end
         end
@@ -2892,9 +3602,13 @@ end
             if bar.on(q) == on && strcmp(bar.btn(q).Text, kids(q).Title), continue; end      % already right
             bar.on(q) = on;
             look = {'BackgroundColorMode', 'auto', 'FontColorMode', 'auto'};      % the light/dark theme's own colours
-            if on, look = {'BackgroundColor', [0.16 0.42 0.72], 'FontColor', [1 1 1]}; end
+            if on
+                look = {'BackgroundColor', [0.16 0.42 0.72], 'FontColor', [1 1 1]};
+            end
             set(bar.btn(q), 'Text', kids(q).Title, look{:});
-            if q > 3, set(bar.x(q), look{:}); end
+            if q > 3
+                set(bar.x(q), look{:});
+            end
         end
         fitTabBar();
     end
@@ -2908,22 +3622,36 @@ end
         if n == 0 || ~all(isvalid(bar.btn)), return; end
         W = repmat({'fit', 26, 5}, 1, n);
         full = arrayfun(@(b) 6.4 * numel(b.Text) + 16, bar.btn);      % about the width of each name
-        room = getpixelposition(tabs);  room = room(3) - 5 * n - 4;
+        room = getpixelposition(tabs);
+        room = room(3) - 5 * n - 4;
         on = bar.on == 1;
         crowded = sum(full) + 26 * (n - 3) > room;
         if crowded
-            room = room - full(on) - 26;  w = full(~on);
+            room = room - full(on) - 26;
+            w = full(~on);
             lim = max(full);
-            while sum(min(w, lim)) > room && lim > 26, lim = lim - 1; end
-            w = min(full, lim);  w(on) = full(on);
+            while sum(min(w, lim)) > room && lim > 26
+                lim = lim - 1;
+            end
+            w = min(full, lim);
+            w(on) = full(on);
             W(1:3:end) = num2cell(w);
             W(2:3:end) = num2cell(26 * on);
-            W(5) = {0};  W(8) = {0};                                   % no close button here
+            % no close button here
+            W(5) = {0};
+            W(8) = {0};
         end
-        if ~isequal(tabBar.ColumnWidth, W), tabBar.ColumnWidth = W; end
+        if ~isequal(tabBar.ColumnWidth, W)
+            tabBar.ColumnWidth = W;
+        end
         for q = 4:n
-            tip = '';  if crowded, tip = bar.btn(q).Text; end
-            if ~strcmp(bar.btn(q).Tooltip, tip), bar.btn(q).Tooltip = tip; end
+            tip = '';
+            if crowded
+                tip = bar.btn(q).Text;
+            end
+            if ~strcmp(bar.btn(q).Tooltip, tip)
+                bar.btn(q).Tooltip = tip;
+            end
         end
     end
 
@@ -2934,7 +3662,10 @@ end
 
     function onPickView(q)
         % Open a ready-made view, or go to it if it is already open
-        if ~isOpen(VIEWS{q, 2}), VIEWS{q, 2}.Parent = tabs;  rememberTabs(); end
+        if ~isOpen(VIEWS{q, 2})
+            VIEWS{q, 2}.Parent = tabs;
+            rememberTabs();
+        end
         showTab(VIEWS{q, 2});
         onTabChanged();
     end
@@ -2948,18 +3679,25 @@ end
     end
 
     function onCloseTab(tb)
-        if ~isempty(findPlotTab(tb)), setDirty(true); end    % a plot's choices are lost; a view's are kept
+        % a plot's choices are lost; a view's are kept
+        if ~isempty(findPlotTab(tb))
+            setDirty(true);
+        end
         closeTab(tb);
         rememberTabs();
         onTabChanged();
     end
 
     function onCloseOthers(tb)
-        kids = tabs.Children;  kids = kids(4:end);       % not Overview & runs, Log, "+"
+        % not Overview & runs, Log, "+"
+        kids = tabs.Children;
+        kids = kids(4:end);
         kids = kids(kids ~= tb);
         showTab(tb);
         for q = 1:numel(kids)
-            if ~isempty(findPlotTab(kids(q))), setDirty(true); end
+            if ~isempty(findPlotTab(kids(q)))
+                setDirty(true);
+            end
             closeTab(kids(q));
         end
         rememberTabs();
@@ -2972,20 +3710,30 @@ end
             showTab(kids(find(kids == tb) - 1));
         end
         k = findPlotTab(tb);
-        if isempty(k), tb.Parent = [];  return; end
-        if ~isempty(S.stale), S.stale(S.stale == tb) = []; end
+        if isempty(k)
+            tb.Parent = [];
+            return;
+        end
+        if ~isempty(S.stale)
+            S.stale(S.stale == tb) = [];
+        end
         plotTabs(k) = [];
-        delete(tb.ContextMenu);  delete(tb);
+        delete(tb.ContextMenu);
+        delete(tb);
     end
 
     function list = openTabs()
         % The optional tabs now open, in order, as saved with a log or
         % session: struct('view', key) for a ready-made view, or a plotTabCfg
-        kids = tabs.Children;  kids = kids(4:end);  list = cell(1, numel(kids));
+        kids = tabs.Children;
+        kids = kids(4:end);
+        list = cell(1, numel(kids));
         for q = 1:numel(kids)
             k = findPlotTab(kids(q));
-            if ~isempty(k), list{q} = plotTabs(k).cfg;
-            else, list{q} = struct('view', VIEWS{cellfun(@(v) v == kids(q), VIEWS(:, 2)), 1});
+            if ~isempty(k)
+                list{q} = plotTabs(k).cfg;
+            else
+                list{q} = struct('view', VIEWS{cellfun(@(v) v == kids(q), VIEWS(:, 2)), 1});
             end
         end
     end
@@ -2995,12 +3743,16 @@ end
         % but a list (none saved) leaves the open ones as they are.
         if ~iscell(list), return; end
         kids = tabs.Children;
-        for q = 4:numel(kids), closeTab(kids(q)); end
+        for q = 4:numel(kids)
+            closeTab(kids(q));
+        end
         for q = 1:numel(list)
             if ~isstruct(list{q}), continue; end
             if isfield(list{q}, 'view')
                 k = find(strcmp(VIEWS(:, 1), list{q}.view), 1);
-                if ~isempty(k), VIEWS{k, 2}.Parent = tabs; end
+                if ~isempty(k)
+                    VIEWS{k, 2}.Parent = tabs;
+                end
             else
                 addPlotTab(list{q});
             end
@@ -3013,8 +3765,12 @@ end
         % logs with no tabs saved, use them
         list = openTabs();
         for q = 1:numel(list)                           % run times mean nothing in another log
-            if isfield(list{q}, 'runs'), list{q}.runs = zeros(0, 2); end
-            if isfield(list{q}, 'lap') && isnumeric(list{q}.lap), list{q}.lap = 'all'; end
+            if isfield(list{q}, 'runs')
+                list{q}.runs = zeros(0, 2);
+            end
+            if isfield(list{q}, 'lap') && isnumeric(list{q}.lap)
+                list{q}.lap = 'all';
+            end
         end
         setpref('IMUAnalyser', 'tabs', jsonencode(struct('tabs', {list})));
     end
@@ -3038,15 +3794,24 @@ end
         elseif sel == tabRuns
             fg = figure('Name', ['Overview and runs - ' base]);
             tl = tiledlayout(fg, 1, 5);
-            axA = nexttile(tl, [1 3]);  axB = nexttile(tl, [1 2]);
+            axA = nexttile(tl, [1 3]);
+            axB = nexttile(tl, [1 2]);
             if tlState.bars
-                hA = plotLapBars(axA, S.res, S.sel);  xlim(axA, axTl.XLim);  setLapTicks(axA, S.res, S.sel);
+                hA = plotLapBars(axA, S.res, S.sel);
+                xlim(axA, axTl.XLim);
+                setLapTicks(axA, S.res, S.sel);
             else
-                hA = plotRunTimeline(axA, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'), speedNote());  xlim(axA, axTl.XLim);  setTimeTicks(axA, S.res);
+                hA = plotRunTimeline(axA, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'), speedNote());
+                xlim(axA, axTl.XLim);
+                setTimeTicks(axA, S.res);
             end
             q = lapShown();
             markTimelineLap(hA, S.res, q);
-            if q > 0, gnssLap(plotGnssMap(axB, S.res, []), axB, S.res, q); else, plotGnssMap(axB, S.res, S.sel); end
+            if q > 0
+                gnssLap(plotGnssMap(axB, S.res, []), axB, S.res, q);
+            else
+                plotGnssMap(axB, S.res, S.sel);
+            end
         elseif sel == tabTrack
             r = runDrop.Value;
             if ~isnumeric(r) || r == 0, return; end
@@ -3054,7 +3819,9 @@ end
             plotTrack(ax, S.view, r, lapDrop.Value, colDrop.Value);
             showTurnMarkers(ax, turnChk.Value);
         elseif ~isempty(findPlotTab(sel))
-            k = findPlotTab(sel);  p = plotTabs(k);  r = plotRuns(k);
+            k = findPlotTab(sel);
+            p = plotTabs(k);
+            r = plotRuns(k);
             plotXY(figure('Name', [p.cfg.title ' - ' base]), S.res, r, p.cfg, plotLaps(k, r));
         else
             uialert(fig, 'Pick a tab with a plot (any tab except Corners and Log).', ...
@@ -3088,10 +3855,19 @@ end
         cleanup = onCleanup(@() close(dlg));
 
         plotsToSave = {axTl, 'overview_runs';  axMap, 'gnss_map'};       % plots: the open tabs only
-        if isOpen(tabGvsR), plotsToSave(end + 1, :) = {axGR, 'latg_vs_radius'}; end
-        if isOpen(tabApex), plotsToSave(end + 1, :) = {axApex, 'apex_speed'}; end
-        if isOpen(tabLaps), plotsToSave(end + 1, :) = {axLaps, 'lap_times'}; end
-        if isOpen(tabGG),   plotsToSave(end + 1, :) = {axGG, 'gg_diagram'};  plotsToSave(end + 1, :) = {axRoll, 'roll_vs_latg'}; end
+        if isOpen(tabGvsR)
+            plotsToSave(end + 1, :) = {axGR, 'latg_vs_radius'};
+        end
+        if isOpen(tabApex)
+            plotsToSave(end + 1, :) = {axApex, 'apex_speed'};
+        end
+        if isOpen(tabLaps)
+            plotsToSave(end + 1, :) = {axLaps, 'lap_times'};
+        end
+        if isOpen(tabGG)
+            plotsToSave(end + 1, :) = {axGG, 'gg_diagram'};
+            plotsToSave(end + 1, :) = {axRoll, 'roll_vs_latg'};
+        end
         for k = 1:numel(plotTabs)               % plot tabs: numbered, as names can repeat
             plotsToSave(end + 1, :) = {plotTabs(k).tl, sprintf('plot%d_%s', k, regexprep(plotTabs(k).cfg.title, '[^\w\-]', '_'))}; %#ok<AGROW>
         end
@@ -3103,15 +3879,20 @@ end
         runFiles = matlab.lang.makeUniqueStrings(regexprep(S.view.runName(:)', '[^\w\-]', '_'));
         for r = 1:numel(S.view.runName) * isOpen(tabTrack)
             rn = runFiles{r};
-            plotTrack(axTrack, S.view, r, 0, colDrop.Value);  showTurnMarkers(axTrack, turnChk.Value);
+            plotTrack(axTrack, S.view, r, 0, colDrop.Value);
+            showTurnMarkers(axTrack, turnChk.Value);
             exportgraphics(axTrack, fullfile(folder, sprintf('%s_track_%s.png', base, rn)), 'Resolution', 200);
             if S.view.bestLap(r) > 0
-                plotTrack(axTrack, S.view, r, S.view.bestLap(r), colDrop.Value);  showTurnMarkers(axTrack, turnChk.Value);
+                plotTrack(axTrack, S.view, r, S.view.bestLap(r), colDrop.Value);
+                showTurnMarkers(axTrack, turnChk.Value);
                 exportgraphics(axTrack, fullfile(folder, sprintf('%s_track_%s_bestlap.png', base, rn)), 'Resolution', 200);
             end
         end
         trackKey = {};
-        if isOpen(tabTrack), drawTrack(); end   % put the on-screen track map back
+        % put the on-screen track map back
+        if isOpen(tabTrack)
+            drawTrack();
+        end
 
         try
             writeResultsXlsx(xl, S.view, cornerMask(), S.cValid, handFor(S.view));
@@ -3122,7 +3903,9 @@ end
         end
         delete(cleanup);
         what = 'the whole session';
-        if ~isempty(S.sel) && numel(S.sel) < numel(S.res.runName), what = sprintf('the %d selected runs', numel(S.sel)); end
+        if ~isempty(S.sel) && numel(S.sel) < numel(S.res.runName)
+            what = sprintf('the %d selected runs', numel(S.sel));
+        end
         uialert(fig, sprintf('Saved the plots on your open tabs and %s (%s) to\n%s', [base '_results.xlsx'], what, folder), 'Export done', 'Icon', 'success');
     end
 
@@ -3133,13 +3916,18 @@ end
         cp = fig.CurrentPoint;
         p = mainSplit.Position;                       % in figure pixels
         if cp(1) >= p(1) - 4 && cp(1) <= p(1) + p(3) + 4 && cp(2) >= p(2) && cp(2) <= p(2) + p(4)
-            k = 1;  return;
+            k = 1;
+            return;
         end
         if tabs.SelectedTab == tabRuns
             p = getpixelposition(edSplit, true);
-            if cp(1) >= p(1) - 3 && cp(1) <= p(1) + p(3) + 3 && cp(2) >= p(2) && cp(2) <= p(2) + p(4), k = 3; end
+            if cp(1) >= p(1) - 3 && cp(1) <= p(1) + p(3) + 3 && cp(2) >= p(2) && cp(2) <= p(2) + p(4)
+                k = 3;
+            end
         elseif tabs.SelectedTab == tabLaps
-            tp = getpixelposition(tabs, true);  q = lapSplit.Position;   % q is relative to the tab
+            % q is relative to the tab
+            tp = getpixelposition(tabs, true);
+            q = lapSplit.Position;
             x0 = tp(1) + q(1);
             if cp(1) >= x0 - 4 && cp(1) <= x0 + q(3) + 6 && cp(2) >= tp(2) && cp(2) <= tp(2) + tp(4) - 30
                 k = 2;
@@ -3150,21 +3938,32 @@ end
     function onMouseDown(~, ~)
         k = hitDivider();
         if k == 0
-            if tabs.SelectedTab == tabRuns, editorDown(); end
+            if tabs.SelectedTab == tabRuns
+                editorDown();
+            end
             return;
         end
-        drag.active = k;  drag.x0 = fig.CurrentPoint(1);  drag.dx = 0;
+        drag.active = k;
+        drag.x0 = fig.CurrentPoint(1);
+        drag.dx = 0;
         switch k
-            case 1, drag.w0 = main.ColumnWidth{1};
-            case 2, drag.w0 = lapGrid.ColumnWidth{3};
+            case 1
+                drag.w0 = main.ColumnWidth{1};
+            case 2
+                drag.w0 = lapGrid.ColumnWidth{3};
             case 3
-                p = getpixelposition(edPlots, true);  q = getpixelposition(edSplit, true);
-                drag.w0 = p(1) + p(3) - q(1) - q(3);  drag.total = p(3) - q(3);
+                p = getpixelposition(edPlots, true);
+                q = getpixelposition(edSplit, true);
+                drag.w0 = p(1) + p(3) - q(1) - q(3);
+                drag.total = p(3) - q(3);
         end
         % only a line follows the mouse; the panels are resized once, on release
         % (resizing them on every move redraws every plot each time)
-        if ~isempty(drag.ghost) && isvalid(drag.ghost), delete(drag.ghost); end
-        bars = [mainSplit lapSplit edSplit];  r = getpixelposition(bars(k), true);
+        if ~isempty(drag.ghost) && isvalid(drag.ghost)
+            delete(drag.ghost);
+        end
+        bars = [mainSplit lapSplit edSplit];
+        r = getpixelposition(bars(k), true);
         drag.gx = r(1);
         drag.ghost = uipanel(fig, 'Position', [r(1) r(2) max(r(3), 4) r(4)], 'BackgroundColor', [0.16 0.42 0.72], 'BorderType', 'none');
     end
@@ -3191,11 +3990,15 @@ end
             dx = drag.w0 - min(max(drag.w0 - dx, 200), tabs.Position(3) - 250);
         end
         drag.dx = dx;
-        if ~isempty(drag.ghost) && isvalid(drag.ghost), drag.ghost.Position(1) = drag.gx + dx; end
+        if ~isempty(drag.ghost) && isvalid(drag.ghost)
+            drag.ghost.Position(1) = drag.gx + dx;
+        end
     end
 
     function onMouseUp(~, ~)
-        if ~isempty(drag.ghost) && isvalid(drag.ghost), delete(drag.ghost); end
+        if ~isempty(drag.ghost) && isvalid(drag.ghost)
+            delete(drag.ghost);
+        end
         drag.ghost = [];
         if drag.active == 1
             main.ColumnWidth = {drag.w0 + drag.dx, 8, '1x'};
@@ -3203,7 +4006,8 @@ end
             lapGrid.ColumnWidth = {'1x', 8, drag.w0 - drag.dx};
         elseif drag.active == 3
             setMapShare((drag.w0 - drag.dx) / drag.total);
-            f = sscanf(edPlots.ColumnWidth{3}, '%f');  setpref('IMUAnalyser', 'mapShare', f);
+            f = sscanf(edPlots.ColumnWidth{3}, '%f');
+            setpref('IMUAnalyser', 'mapShare', f);
             fitMap();
         end
         drag.active = 0;

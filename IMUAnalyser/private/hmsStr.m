@@ -10,10 +10,15 @@ else
     u = mod(round(sec * 1000), 86400 * 1000);          % whole milliseconds
 end
 if nDec == 0
-    hh = floor(u / 3600);  mm = floor(mod(u, 3600) / 60);  ss = mod(u, 60);
+    hh = floor(u / 3600);
+    mm = floor(mod(u, 3600) / 60);
+    ss = mod(u, 60);
 else
-    ms = mod(u, 1000);  u = (u - ms) / 1000;
-    hh = floor(u / 3600);  mm = floor(mod(u, 3600) / 60);  ss = mod(u, 60);
+    ms = mod(u, 1000);
+    u = (u - ms) / 1000;
+    hh = floor(u / 3600);
+    mm = floor(mod(u, 3600) / 60);
+    ss = mod(u, 60);
 end
 d2 = @(v) [floor(v / 10), mod(v, 10)];                 % two digits
 D = [d2(hh), d2(mm), d2(ss)];
@@ -24,5 +29,7 @@ if nDec > 0
     C(:, 10:12) = char('0' + [floor(ms / 100), mod(floor(ms / 10), 10), mod(ms, 10)]);
 end
 s = string(C);
-if isempty(sec), s = strings(0, 1); end
+if isempty(sec)
+    s = strings(0, 1);
+end
 end

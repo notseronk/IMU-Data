@@ -7,23 +7,33 @@ function [ox, oy] = ggOutline(x, y)
 % directions of 5 deg so the narrow wedge still gets several points, drawn
 % as an open edge, broken where 15 deg or more has no data. NaN in ox/oy
 % marks a break. Empty if no direction has enough samples.
-ang = atan2(y, x);  rad = hypot(x, y);
+ang = atan2(y, x);
+rad = hypot(x, y);
 minN = max(5, min(10, round(numel(x) / 100)));
 [rr, a] = binOutline(72);
 q = isfinite(rr);
-ox = zeros(1, 0);  oy = ox;
+ox = zeros(1, 0);
+oy = ox;
 if ~any(q), return; end
 % gaps: runs of empty 5-deg directions, going round the circle
 gapLen = zeros(1, 72);                                % length of the empty run ending at each bin
 for b = [1:72 1:72]                                   % twice round, so runs crossing +/-180 deg count
-    if q(b), gapLen(b) = 0; else, gapLen(b) = gapLen(mod(b - 2, 72) + 1) + 1; end
+    if q(b)
+        gapLen(b) = 0;
+    else
+        gapLen(b) = gapLen(mod(b - 2, 72) + 1) + 1;
+    end
 end
 if all(gapLen < 3)
     % all round: the usual 15-deg closed outline
     [rr, a] = binOutline(24);
     k = isfinite(rr);
-    ox = rr(k) .* cos(a(k));  oy = rr(k) .* sin(a(k));
-    if numel(ox) > 2, ox = [ox ox(1)];  oy = [oy oy(1)]; end
+    ox = rr(k) .* cos(a(k));
+    oy = rr(k) .* sin(a(k));
+    if numel(ox) > 2
+        ox = [ox ox(1)];
+        oy = [oy oy(1)];
+    end
     return;
 end
 % one side: start just after the longest gap, go once round, break at gaps
@@ -32,8 +42,12 @@ order = mod(gEnd + (0:71), 72) + 1;
 run = 0;
 for b = order
     if q(b)
-        if run >= 3 && ~isempty(ox), ox(end + 1) = NaN;  oy(end + 1) = NaN; end %#ok<AGROW>
-        ox(end + 1) = rr(b) * cos(a(b));  oy(end + 1) = rr(b) * sin(a(b)); %#ok<AGROW>
+        if run >= 3 && ~isempty(ox)
+            ox(end + 1) = NaN; %#ok<AGROW>
+            oy(end + 1) = NaN; %#ok<AGROW>
+        end
+        ox(end + 1) = rr(b) * cos(a(b)); %#ok<AGROW>
+        oy(end + 1) = rr(b) * sin(a(b)); %#ok<AGROW>
         run = 0;
     else
         run = run + 1;
@@ -46,7 +60,9 @@ end
         rr = NaN(1, nBins);
         for bb = 1:nBins
             inBin = ang >= edges(bb) & ang < edges(bb + 1);
-            if nnz(inBin) >= minN, rr(bb) = pctile(rad(inBin), 95); end
+            if nnz(inBin) >= minN
+                rr(bb) = pctile(rad(inBin), 95);
+            end
         end
     end
 end

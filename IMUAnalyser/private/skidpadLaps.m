@@ -8,19 +8,30 @@ function C = skidpadLaps(t, yaw, v, P)
 % The driving between the circles is in no lap. A stretch of circling is a
 % little more than whole circles (driving in and out), so the spare is left
 % half at each end.
-t = t(:);  yaw = yaw(:);  v = v(:);
+t = t(:);
+yaw = yaw(:);
+v = v(:);
 C = zeros(0, 3);
 yawS = movmean(yaw, max(1, round(1 / median(diff(t)))));       % over 1 s
 turning = sign(yawS) .* (abs(yawS) > P.skidYaw & v > P.vMin);
-from = [1; find(diff(turning) ~= 0) + 1];  to = [from(2:end) - 1; numel(t)];
+from = [1; find(diff(turning) ~= 0) + 1];
+to = [from(2:end) - 1; numel(t)];
 S = zeros(0, 3);                                               % stretches of circling
 for k = find(turning(from) ~= 0)'
-    a = from(k);  b = to(k);  d = turning(a);
+    a = from(k);
+    b = to(k);
+    d = turning(a);
     % out to where it starts and stops turning that way, at most 1 s
-    while a > 1 && d * yawS(a - 1) > 0 && v(a - 1) > P.vMin && t(from(k)) - t(a - 1) < 1, a = a - 1; end
-    while b < numel(t) && d * yawS(b + 1) > 0 && v(b + 1) > P.vMin && t(b + 1) - t(to(k)) < 1, b = b + 1; end
+    while a > 1 && d * yawS(a - 1) > 0 && v(a - 1) > P.vMin && t(from(k)) - t(a - 1) < 1
+        a = a - 1;
+    end
+    while b < numel(t) && d * yawS(b + 1) > 0 && v(b + 1) > P.vMin && t(b + 1) - t(to(k)) < 1
+        b = b + 1;
+    end
     if b - a < 2 || any(diff(t(a:b)) > 1), continue; end       % logger off in between
-    if d * trapz(t(a:b), yaw(a:b)) >= 360 * P.skidTurns, S(end + 1, :) = [a, b, d]; end %#ok<AGROW>
+    if d * trapz(t(a:b), yaw(a:b)) >= 360 * P.skidTurns
+        S(end + 1, :) = [a, b, d]; %#ok<AGROW>
+    end
 end
 if ~any(S(:, 3) > 0) || ~any(S(:, 3) < 0), return; end
 for k = 1:size(S, 1)

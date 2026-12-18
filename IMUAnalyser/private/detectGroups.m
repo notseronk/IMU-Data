@@ -23,7 +23,10 @@ for k = 1:size(roles, 1)
             [hit, loc] = ismember(normName(want), normName(vars));
             if all(hit)
                 % use the names exactly as they appear in this file
-                M{k, 3} = groupNums(c);  M{k, 4} = strjoin(vars(loc), ', ');  M{k, 5} = 'found';  break;
+                M{k, 3} = groupNums(c);
+                M{k, 4} = strjoin(vars(loc), ', ');
+                M{k, 5} = 'found';
+                break;
             end
         end
         if strcmp(M{k, 5}, 'found'), break; end
@@ -31,7 +34,8 @@ for k = 1:size(roles, 1)
     if strcmp(M{k, 5}, 'missing') && ~isempty(candidates)
         % ID found but signal names differ (different DBC): pre-fill
         % the group so the user only has to fix the names
-        M{k, 3} = groupNums(candidates(1));  M{k, 5} = 'check names';
+        M{k, 3} = groupNums(candidates(1));
+        M{k, 5} = 'check names';
     end
 end
 end

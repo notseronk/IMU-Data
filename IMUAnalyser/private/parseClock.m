@@ -8,7 +8,9 @@ if res.clockOK
     % drops a token inside an optional group, which lost the seconds.)
     if isempty(regexp(str, '^\d{1,2}:\d{2}(:\d{2}(\.\d*)?)?$', 'once')), return; end
     parts = str2double(strsplit(str, ':'));
-    if numel(parts) < 3, parts(3) = 0; end
+    if numel(parts) < 3
+        parts(3) = 0;
+    end
     t = parts(1) * 3600 + parts(2) * 60 + parts(3) - res.clockOff;
 else
     t = str2double(regexprep(str, '\s*s$', ''));
