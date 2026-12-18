@@ -686,6 +686,7 @@ end
         dlg = uiprogressdlg(fig, 'Title', 'Analysing', 'Message', 'Reading channels...');
         cleanup = onCleanup(@() close(dlg));
         M = mapTable.Data;
+        oldP = S.P;  oldPrep = S.prep;          % put back if this fails: the results on screen came from them
         S.P = P;
         % The slow half (reading channels, levelling, roll/pitch filter) gives
         % the same answer for the same log, mapping and settings: use the
@@ -696,14 +697,14 @@ end
             dlg.Message = 'Using the prepared data cached for this log and these settings...';  dlg.Value = 0.85;
             S.prep = prep;
         else
-            if ~readAndPrepare(), return; end
+            if ~readAndPrepare(), S.P = oldP;  S.prep = oldPrep;  return; end
             dlg.Message = 'Saving to the cache...';
             prepCacheSave(cacheKey, S.prep);
         end
         useSavedHandTimes();
         if ~isempty(tool.kind), endTool(''); end
         dlg.Message = 'Drawing plots...';  dlg.Value = 0.95;
-        if ~runSegment(selIntervals()), return; end
+        if ~runSegment(selIntervals()), S.P = oldP;  S.prep = oldPrep;  return; end
         fileLoaded();
         if reanalysis && ~isempty(S.session), setDirty(true); end   % new settings go into the session
         showTab(tabRuns);
