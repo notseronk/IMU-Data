@@ -505,8 +505,29 @@ end
 %% ===================== 3. CALLBACKS =====================================
 % These are nested functions: they can see every variable above (S, the
 % UI handles, ROLES, SETTINGS, LAP, CRN).
+%
+% Contents (search for "3.<n>" to jump to one):
+%   3.1  Loading a file and running the analysis
+%   3.2  Settings window
+%   3.3  Saving and opening: Save, Save as, sessions, split files, cropped MF4
+%   3.4  Redrawing the tabs after an analysis
+%   3.5  Track map tab
+%   3.6  Lap times tab
+%   3.7  Session tree and selection
+%   3.8  Run edits: rename, delete, merge
+%   3.9  Run tools: Crop, Split, Add run
+%   3.10 Lap line
+%   3.11 Overview & runs: timeline
+%   3.12 Overview & runs: GNSS map
+%   3.13 Overview & runs: mouse and keys on the timeline and map
+%   3.14 Corners tab filters
+%   3.15 g-g & roll tab
+%   3.16 Plot tabs
+%   3.17 Opening and closing tabs
+%   3.18 Pop out and Export
+%   3.19 Draggable dividers (and the window's mouse callbacks)
 
-    % ---- loading a file and running the analysis --------------------------
+    % ---- 3.1 Loading a file and running the analysis ------------------------
     function onBrowse()
         if ~okToDiscard(), return; end
         [f, p] = uigetfile({'*.mf4;*.MF4;*.mdf;*.MDF;*.imusession', 'MF4 logs and saved sessions'; ...
@@ -705,7 +726,185 @@ end
         S.seg.hand = zeros(0, 2);
     end
 
-    % ---- saving: Save, Save as (session file or cropped MF4) ----------------
+    function ok = runSegment(selT)
+        % The fast half of the analysis: cut runs, laps and corners for the
+        % current S.seg, then redraw everything. Called after every edit.
+        % Afterwards the runs overlapping the time ranges selT are selected
+        % (empty = the whole session).
+        seg = S.seg;
+        if ~seg.manual, seg.runs = []; end      % not split yet: one run per logged stretch
+        try
+            res = imuSegment(S.prep, seg, S.P);
+        catch err
+            uialert(fig, sprintf('Analysis failed:\n%s', err.message), 'Analysis failed');
+            ok = false;  return;
+        end
+        ok = true;
+        if ~isempty(S.splitNote), res.log{end + 1} = S.splitNote; end
+        if seg.manual && numel(res.runName) < size(seg.runs, 1)
+            edMsg.Text = sprintf(['%d run(s) dropped: no logged data in that stretch (logger off - grey on the timeline), ', ...
+                'or less than 1 s long.'], size(seg.runs, 1) - numel(res.runName));
+        end
+        % default names follow the run order ("Run 3" stays the 3rd run)
+        for r = 1:numel(res.runName)
+            if ~isempty(regexp(res.runName{r}, '^Run \d+$', 'once')), res.runName{r} = sprintf('Run %d', r); end
+        end
+        S.res = res;
+        S.viewKeys = {};  S.viewVals = {};     % remembered views belong to the old runs
+        S.resVer = S.resVer + 1;               % tells the map it needs a full redraw
+        % the editor works on the runs as they came out (trimmed, in order)
+        S.seg.runs = [res.t(res.runStart), res.t(res.runEnd)];
+        S.seg.runName = res.runName(:);
+        n = numel(res.runName);
+        if seg.manual && numel(seg.group) >= max([res.runUsed; 0])
+            S.seg.group = reshape(seg.group(res.runUsed), [], 1);
+        else
+            S.seg.group = repmat({''}, n, 1);
+        end
+        % selection: the runs overlapping selT, or the whole of a split group
+        S.sel = zeros(1, 0);
+        if ~isempty(selT)
+            R = S.seg.runs;
+            for q = 1:size(selT, 1)
+                S.sel = [S.sel, find(R(:, 1) < selT(q, 2) - 0.05 & R(:, 2) > selT(q, 1) + 0.05)'];
+            end
+            S.sel = unique(S.sel);
+        end
+        if ~isempty(S.selGroup)
+            members = find(strcmp(S.seg.group, S.selGroup))';
+            if isempty(members), S.selGroup = ''; else, S.sel = members; end
+        end
+        refreshAll();
+        how = 'one per logged stretch';  if res.runsByHand, how = 'set by hand'; end
+        if ~isempty(res.lapLine), how = [how ', laps at lap line']; end
+        statusLbl.Text = sprintf('%d runs (%s), %d laps (%d valid), %d corner passes.', numel(res.runName), how, ...
+            size(res.laps, 1), nnz(res.lapValid), size(res.corners, 1));
+    end
+
+    function d = readRole(grp, names)
+        % Read signals "names" from channel group "grp".
+        % Returns d.t (time, s, column) and d.d (one column per signal).
+        key = sprintf('%d|%s', grp, strjoin(names, ','));
+        if isKey(S.cache, key), d = S.cache(key); return; end
+        % mdfRead of just these channels is several times faster than the
+        % datastore's readall of the whole group; same values and times
+        try
+            C = mdfRead(S.file, GroupNumber=grp, Channel=names);
+            T = C{1};
+        catch
+            S.ds.SelectedChannelGroupNumber = grp;
+            reset(S.ds);
+            T = readall(S.ds);
+        end
+        vars = T.Properties.VariableNames;
+        miss = names(~ismember(names, vars));
+        if ~isempty(miss)
+            error('Group %d has no signal(s) %s. It has: %s', grp, strjoin(miss, ', '), strjoin(vars, ', '));
+        end
+        if istimetable(T), tt = T.Properties.RowTimes; else, tt = T.time; end
+        if isduration(tt), d.t = seconds(tt); else, d.t = double(tt); end
+        d.t = d.t(:);
+        d.d = zeros(numel(d.t), numel(names));
+        for q = 1:numel(names), d.d(:, q) = double(T.(names{q})); end
+        S.cache(key) = d;
+    end
+
+    function M = initialMapData()
+        % Mapping table before a file is loaded: first naming scheme, no group
+        M = cell(size(ROLES, 1), 5);
+        for k = 1:size(ROLES, 1)
+            schemes = strtrim(strsplit(ROLES{k, 3}, '|'));
+            M(k, :) = {ROLES{k, 1}, sprintf('0x%X', ROLES{k, 2}), NaN, schemes{1}, '-'};
+        end
+    end
+
+    function M = detectGroups(ds)
+        % For each role, find the channel group whose name contains its CAN
+        % ID (e.g. "CAN2 message ID=0xD4") and whose signals match one of
+        % the role's naming schemes.
+        CG = ds.ChannelGroups;
+        groupNums = CG{:, 1};
+        names = fillmissing(string(CG{:, 3}), 'constant', "(no name)");
+        groupText = fillmissing(string(CG{:, 2}), 'constant', "") + " " + names;
+        S.groupList = cellstr(compose("%3d  %s", groupNums, names));
+        M = initialMapData();
+        for k = 1:size(ROLES, 1)
+            idPattern = sprintf('0x0*%X(?![0-9A-Fa-f])', ROLES{k, 2});   % the ID, not a longer hex number
+            candidates = find(~cellfun(@isempty, regexpi(cellstr(groupText), idPattern, 'once')));
+            schemes = strtrim(strsplit(ROLES{k, 3}, '|'));
+            M{k, 5} = 'missing';
+            for c = candidates(:)'
+                vars = groupVars(ds, groupNums(c));
+                for sc = 1:numel(schemes)
+                    want = strtrim(strsplit(schemes{sc}, ','));
+                    [hit, loc] = ismember(normName(want), normName(vars));
+                    if all(hit)
+                        % use the names exactly as they appear in this file
+                        M{k, 3} = groupNums(c);  M{k, 4} = strjoin(vars(loc), ', ');  M{k, 5} = 'found';  break;
+                    end
+                end
+                if strcmp(M{k, 5}, 'found'), break; end
+            end
+            if strcmp(M{k, 5}, 'missing') && ~isempty(candidates)
+                % ID found but signal names differ (different DBC): pre-fill
+                % the group so the user only has to fix the names
+                M{k, 3} = groupNums(candidates(1));  M{k, 5} = 'check names';
+            end
+        end
+    end
+
+    function vars = groupVars(ds, grp)
+        % Signal names in one channel group (reads only a few rows)
+        ds.SelectedChannelGroupNumber = grp;
+        reset(ds);
+        try
+            T = preview(ds);
+        catch
+            old = ds.ReadSize;  ds.ReadSize = 10;
+            T = read(ds);  ds.ReadSize = old;
+        end
+        reset(ds);
+        vars = T.Properties.VariableNames;
+    end
+
+    % ---- 3.2 Settings window ------------------------------------------------
+    function showSettings()
+        % Bring the (hidden) settings window up in front, next to the app
+        if ~isvalid(setFig), return; end
+        if strcmp(setFig.Visible, 'off')
+            p = fig.Position;
+            setFig.Position = fitToScreen([p(1) + 40, p(2) + p(4) - setFig.Position(4) - 40, setFig.Position(3:4)]);
+        end
+        setFig.Visible = 'on';
+        figure(setFig);
+    end
+
+    function onClearCache()
+        [n, bytes] = prepCacheClear(true);
+        if n == 0
+            uialert(setFig, 'The cache is already empty.', 'Clear cache', 'Icon', 'info');  return;
+        end
+        ans1 = uiconfirm(setFig, sprintf(['Delete %d cached file(s), %.0f MB, from\n%s?\n\nNothing else is affected: ', ...
+            'each log is prepared again (slower) the next time it is opened.'], n, bytes / 1e6, prepCacheDir()), ...
+            'Clear cache', 'Options', {'Delete', 'Cancel'}, 'DefaultOption', 2, 'CancelOption', 2);
+        if strcmp(ans1, 'Delete'), prepCacheClear(false); end
+    end
+
+    function P = getSettings()
+        % Settings table -> struct P with one field per SETTINGS key
+        D = setTable.Data;
+        P = struct();
+        for k = 1:size(SETTINGS, 1)
+            val = D{k, 2};
+            if ischar(val) || isstring(val), val = str2double(val); end
+            if isempty(val), val = NaN; end
+            P.(SETTINGS{k, 1}) = val;
+        end
+        P.speedSource = speedDrop.Value;   % 'wheel' or 'gnss'
+        P.attitude = attDrop.Value;        % 'corr' or 'static'
+    end
+
+    % ---- 3.3 Saving and opening: Save, Save as, sessions, split files, cropped MF4 ----
     function setDirty(tf)
         S.dirty = tf;
         if ~isempty(S.session), [~, nm, ext] = fileparts(S.session);
@@ -843,6 +1042,48 @@ end
         end
     end
 
+    function ok = saveSplitsTo(fname, rr)
+        % <log>.splits.json for runs rr (rows of S.seg.runs): run times
+        % (logger clock, s), names, split groups, lap line, hand lap times, and the open tabs
+        ok = false;
+        R = S.seg.runs(rr, :);  names = S.seg.runName(rr);  grp = S.seg.group(rr);
+        for q = 1:numel(grp)                    % a group needs two parts to mean anything
+            if ~isempty(grp{q}) && nnz(strcmp(grp, grp{q})) < 2, grp{q} = ''; end
+        end
+        runs = struct('start_s', num2cell(R(:, 1)), 'end_s', num2cell(R(:, 2)), ...
+            'name', names(:), 'group', grp(:), 'start', cellstr(clockStr(S.res, R(:, 1))), ...
+            'finish', cellstr(clockStr(S.res, R(:, 2))));
+        runs = num2cell(runs);                  % a cell array is always written as a JSON list
+        if isempty(rr), runs = {}; end
+        line = {};
+        if ~isempty(S.seg.lapLine)
+            line = num2cell(struct('lat', num2cell(S.seg.lapLine(:, 1)), 'lon', num2cell(S.seg.lapLine(:, 2))));
+        end
+        hand = {};
+        if ~isempty(S.handKey)
+            th = S.prep.t(S.handKey(:));  keep = false(size(th));
+            for q = 1:size(R, 1), keep = keep | (th >= R(q, 1) & th <= R(q, 2)); end
+            keep = keep & isfinite(S.handVal(:));
+            if any(keep)
+                hand = num2cell(struct('lapStart_s', num2cell(th(keep)), 'hand_s', num2cell(S.handVal(keep)')));
+            end
+        end
+        logName = regexprep(fname, '\.splits\.json$', '');
+        [~, base] = fileparts(logName);
+        out = struct('log', [base '.mf4'], 'note', ['Written by IMUAnalyser. Times are seconds on the logger clock; ', ...
+            'start/finish are for reading only. Delete this file to start again from one run per logged stretch.'], ...
+            'runsSetByHand', S.seg.manual || numel(rr) < size(S.seg.runs, 1), 'runs', {runs}, 'lapLine', {line}, ...
+            'lapStarts_s', {num2cell(S.seg.lapStarts(:)')}, 'handLapTimes', {hand}, 'openTabs', {openTabs()});
+        try
+            fid = fopen(fname, 'w');
+            fwrite(fid, jsonencode(out, 'PrettyPrint', true));
+            fclose(fid);
+            ok = true;
+        catch err
+            uialert(fig, sprintf('Could not save %s:\n%s', fname, err.message), 'Save failed');
+        end
+    end
+
     function exportCroppedMf4(out, allGroups)
         % A copy of the log with only the runs (plus a margin of parked time
         % either side, which the IMU levelling and gyro zero use), each
@@ -939,184 +1180,7 @@ end
         edMsg.Text = 'Cropped MF4 saved.';
     end
 
-    function ok = runSegment(selT)
-        % The fast half of the analysis: cut runs, laps and corners for the
-        % current S.seg, then redraw everything. Called after every edit.
-        % Afterwards the runs overlapping the time ranges selT are selected
-        % (empty = the whole session).
-        seg = S.seg;
-        if ~seg.manual, seg.runs = []; end      % not split yet: one run per logged stretch
-        try
-            res = imuSegment(S.prep, seg, S.P);
-        catch err
-            uialert(fig, sprintf('Analysis failed:\n%s', err.message), 'Analysis failed');
-            ok = false;  return;
-        end
-        ok = true;
-        if ~isempty(S.splitNote), res.log{end + 1} = S.splitNote; end
-        if seg.manual && numel(res.runName) < size(seg.runs, 1)
-            edMsg.Text = sprintf(['%d run(s) dropped: no logged data in that stretch (logger off - grey on the timeline), ', ...
-                'or less than 1 s long.'], size(seg.runs, 1) - numel(res.runName));
-        end
-        % default names follow the run order ("Run 3" stays the 3rd run)
-        for r = 1:numel(res.runName)
-            if ~isempty(regexp(res.runName{r}, '^Run \d+$', 'once')), res.runName{r} = sprintf('Run %d', r); end
-        end
-        S.res = res;
-        S.viewKeys = {};  S.viewVals = {};     % remembered views belong to the old runs
-        S.resVer = S.resVer + 1;               % tells the map it needs a full redraw
-        % the editor works on the runs as they came out (trimmed, in order)
-        S.seg.runs = [res.t(res.runStart), res.t(res.runEnd)];
-        S.seg.runName = res.runName(:);
-        n = numel(res.runName);
-        if seg.manual && numel(seg.group) >= max([res.runUsed; 0])
-            S.seg.group = reshape(seg.group(res.runUsed), [], 1);
-        else
-            S.seg.group = repmat({''}, n, 1);
-        end
-        % selection: the runs overlapping selT, or the whole of a split group
-        S.sel = zeros(1, 0);
-        if ~isempty(selT)
-            R = S.seg.runs;
-            for q = 1:size(selT, 1)
-                S.sel = [S.sel, find(R(:, 1) < selT(q, 2) - 0.05 & R(:, 2) > selT(q, 1) + 0.05)'];
-            end
-            S.sel = unique(S.sel);
-        end
-        if ~isempty(S.selGroup)
-            members = find(strcmp(S.seg.group, S.selGroup))';
-            if isempty(members), S.selGroup = ''; else, S.sel = members; end
-        end
-        refreshAll();
-        how = 'one per logged stretch';  if res.runsByHand, how = 'set by hand'; end
-        if ~isempty(res.lapLine), how = [how ', laps at lap line']; end
-        statusLbl.Text = sprintf('%d runs (%s), %d laps (%d valid), %d corner passes.', numel(res.runName), how, ...
-            size(res.laps, 1), nnz(res.lapValid), size(res.corners, 1));
-    end
-
-    function d = readRole(grp, names)
-        % Read signals "names" from channel group "grp".
-        % Returns d.t (time, s, column) and d.d (one column per signal).
-        key = sprintf('%d|%s', grp, strjoin(names, ','));
-        if isKey(S.cache, key), d = S.cache(key); return; end
-        % mdfRead of just these channels is several times faster than the
-        % datastore's readall of the whole group; same values and times
-        try
-            C = mdfRead(S.file, GroupNumber=grp, Channel=names);
-            T = C{1};
-        catch
-            S.ds.SelectedChannelGroupNumber = grp;
-            reset(S.ds);
-            T = readall(S.ds);
-        end
-        vars = T.Properties.VariableNames;
-        miss = names(~ismember(names, vars));
-        if ~isempty(miss)
-            error('Group %d has no signal(s) %s. It has: %s', grp, strjoin(miss, ', '), strjoin(vars, ', '));
-        end
-        if istimetable(T), tt = T.Properties.RowTimes; else, tt = T.time; end
-        if isduration(tt), d.t = seconds(tt); else, d.t = double(tt); end
-        d.t = d.t(:);
-        d.d = zeros(numel(d.t), numel(names));
-        for q = 1:numel(names), d.d(:, q) = double(T.(names{q})); end
-        S.cache(key) = d;
-    end
-
-    function showSettings()
-        % Bring the (hidden) settings window up in front, next to the app
-        if ~isvalid(setFig), return; end
-        if strcmp(setFig.Visible, 'off')
-            p = fig.Position;
-            setFig.Position = fitToScreen([p(1) + 40, p(2) + p(4) - setFig.Position(4) - 40, setFig.Position(3:4)]);
-        end
-        setFig.Visible = 'on';
-        figure(setFig);
-    end
-
-    function onClearCache()
-        [n, bytes] = prepCacheClear(true);
-        if n == 0
-            uialert(setFig, 'The cache is already empty.', 'Clear cache', 'Icon', 'info');  return;
-        end
-        ans1 = uiconfirm(setFig, sprintf(['Delete %d cached file(s), %.0f MB, from\n%s?\n\nNothing else is affected: ', ...
-            'each log is prepared again (slower) the next time it is opened.'], n, bytes / 1e6, prepCacheDir()), ...
-            'Clear cache', 'Options', {'Delete', 'Cancel'}, 'DefaultOption', 2, 'CancelOption', 2);
-        if strcmp(ans1, 'Delete'), prepCacheClear(false); end
-    end
-
-    function P = getSettings()
-        % Settings table -> struct P with one field per SETTINGS key
-        D = setTable.Data;
-        P = struct();
-        for k = 1:size(SETTINGS, 1)
-            val = D{k, 2};
-            if ischar(val) || isstring(val), val = str2double(val); end
-            if isempty(val), val = NaN; end
-            P.(SETTINGS{k, 1}) = val;
-        end
-        P.speedSource = speedDrop.Value;   % 'wheel' or 'gnss'
-        P.attitude = attDrop.Value;        % 'corr' or 'static'
-    end
-
-    function M = initialMapData()
-        % Mapping table before a file is loaded: first naming scheme, no group
-        M = cell(size(ROLES, 1), 5);
-        for k = 1:size(ROLES, 1)
-            schemes = strtrim(strsplit(ROLES{k, 3}, '|'));
-            M(k, :) = {ROLES{k, 1}, sprintf('0x%X', ROLES{k, 2}), NaN, schemes{1}, '-'};
-        end
-    end
-
-    function M = detectGroups(ds)
-        % For each role, find the channel group whose name contains its CAN
-        % ID (e.g. "CAN2 message ID=0xD4") and whose signals match one of
-        % the role's naming schemes.
-        CG = ds.ChannelGroups;
-        groupNums = CG{:, 1};
-        names = fillmissing(string(CG{:, 3}), 'constant', "(no name)");
-        groupText = fillmissing(string(CG{:, 2}), 'constant', "") + " " + names;
-        S.groupList = cellstr(compose("%3d  %s", groupNums, names));
-        M = initialMapData();
-        for k = 1:size(ROLES, 1)
-            idPattern = sprintf('0x0*%X(?![0-9A-Fa-f])', ROLES{k, 2});   % the ID, not a longer hex number
-            candidates = find(~cellfun(@isempty, regexpi(cellstr(groupText), idPattern, 'once')));
-            schemes = strtrim(strsplit(ROLES{k, 3}, '|'));
-            M{k, 5} = 'missing';
-            for c = candidates(:)'
-                vars = groupVars(ds, groupNums(c));
-                for sc = 1:numel(schemes)
-                    want = strtrim(strsplit(schemes{sc}, ','));
-                    [hit, loc] = ismember(normName(want), normName(vars));
-                    if all(hit)
-                        % use the names exactly as they appear in this file
-                        M{k, 3} = groupNums(c);  M{k, 4} = strjoin(vars(loc), ', ');  M{k, 5} = 'found';  break;
-                    end
-                end
-                if strcmp(M{k, 5}, 'found'), break; end
-            end
-            if strcmp(M{k, 5}, 'missing') && ~isempty(candidates)
-                % ID found but signal names differ (different DBC): pre-fill
-                % the group so the user only has to fix the names
-                M{k, 3} = groupNums(candidates(1));  M{k, 5} = 'check names';
-            end
-        end
-    end
-
-    function vars = groupVars(ds, grp)
-        % Signal names in one channel group (reads only a few rows)
-        ds.SelectedChannelGroupNumber = grp;
-        reset(ds);
-        try
-            T = preview(ds);
-        catch
-            old = ds.ReadSize;  ds.ReadSize = 10;
-            T = read(ds);  ds.ReadSize = old;
-        end
-        reset(ds);
-        vars = T.Properties.VariableNames;
-    end
-
-    % ---- redrawing everything after an analysis ---------------------------
+    % ---- 3.4 Redrawing the tabs after an analysis ---------------------------
     % The Overview & runs tab always shows the whole session (S.res). The
     % other tabs show S.view: the analysis of only the runs selected in the
     % session tree. Those tabs are redrawn when they are opened (S.stale).
@@ -1202,7 +1266,7 @@ end
         end
     end
 
-    % ---- Track map ---------------------------------------------------------
+    % ---- 3.5 Track map tab --------------------------------------------------
     function onRunPicked()
         % Fill the lap dropdown for the chosen run: "Whole run" (shown
         % first), then any laps found in it
@@ -1230,7 +1294,7 @@ end
         trackKey = key;
     end
 
-    % ---- Lap times table ----------------------------------------------------
+    % ---- 3.6 Lap times tab --------------------------------------------------
     % Hand times are stored against the sample where the lap starts, so they
     % stay with their lap whichever runs are selected.
     function h = handFor(V)
@@ -1255,7 +1319,7 @@ end
         plotLapTimes(axLaps, S.view, handFor(S.view));
     end
 
-    % ---- Session tree and selection ----------------------------------------
+    % ---- 3.7 Session tree and selection -------------------------------------
     % S.sel = the selected runs (rows of S.seg.runs, = runs of S.res); empty
     % means the whole session. S.selGroup = name of the split group selected
     % as a whole ('' = none). A split group is the original of a run that was
@@ -1450,7 +1514,7 @@ end
         end
     end
 
-    % ---- run edits ----------------------------------------------------------
+    % ---- 3.8 Run edits: rename, delete, merge -------------------------------
     % Every edit changes S.seg (run times, names, groups, lap line), then
     % commitEdit re-runs the fast half of the analysis, redraws, and saves
     % S.seg next to the log. selT = time ranges whose runs should be
@@ -1585,7 +1649,7 @@ end
         edMsg.Text = msg;
     end
 
-    % ---- run tools: Crop, Split, Add run ---------------------------------
+    % ---- 3.9 Run tools: Crop, Split, Add run --------------------------------
     % Like Tire Manager's Edit Data tools: pick a tool, adjust it on the
     % preview (or type values), and nothing changes until Apply.
     %   ed.tool  '' | 'crop' | 'split' | 'add'     ed.run  run being edited
@@ -1810,101 +1874,25 @@ end
         end
     end
 
-    function drawToolMap()
-        % GNSS map: the tool's preview if a tool is open, else the selection
-        if isempty(S.res), return; end
-        ed.mapStale = false;
-        sel = S.sel;  rng = zeros(0, 2);  ttl = '';  lap = lapShown();
-        if lap > 0
-            sel = [];                                   % one lap at a time, drawn below
-        elseif any(strcmp(ed.tool, {'crop', 'add'}))
-            % just the 20 s inside the end being moved: the whole run would
-            % be every lap on top of each other
-            sel = [];  w = min(20, diff(ed.rng));
-            if ed.end == 1
-                rng = ed.rng(1) + [0 w];  ttl = sprintf('First %.0f s of the run (green = start)', w);
-            else
-                rng = ed.rng(2) - [w 0];  ttl = sprintf('Last %.0f s of the run (white = end)', w);
-            end
-        elseif strcmp(ed.tool, 'split')
-            sel = [];  rng = toolPieces();
+    function setHint()
+        switch ed.tool
+            case 'crop'
+                t = 'Drag the orange ends, or type the times  ·  the map shows the end you moved last  ·  then Apply (Esc cancels)';
+                if ed.bars, t = 'Drag the orange ends to the first and last lap to keep  ·  the map shows the lap at that end  ·  then Apply (Esc cancels)'; end
+            case 'add'
+                t = 'Drag the orange ends over the stretch to make into a run, or type the times. Then Apply  ·  Esc cancels  ·  scroll to zoom';
+            case 'split'
+                if strcmp(splitHow.Value, 'click')
+                    t = 'Click to add a split point, drag to move one, right-click to remove one. Then Apply  ·  Esc cancels';
+                else
+                    t = 'The new runs are the moving stretches between stops longer than the time given. Apply to split  ·  Esc cancels';
+                end
+            otherwise
+                t = ['Select runs in the tree or click them on the timeline (Shift-click for several)  ·  scroll to zoom  ·  ', ...
+                    'hover to see the car on the map  ·  map: drag to move, scroll to zoom, double-click to fit'];
+                if ed.bars, t = 'Point at a bar to see that lap on the map  ·  scroll to zoom  ·  map: drag to move, scroll to zoom, double-click to fit'; end
         end
-        % same runs as when the map was drawn: only recolour the highlight
-        % (much faster than redrawing every GNSS fix in the log)
-        if ed.mapVer ~= S.resVer || isempty(ed.mapH) || ~isvalid(ed.mapH.marker)
-            ed.mapH = plotGnssMap(axMap, S.res, sel, rng);
-            ed.mapVer = S.resVer;
-            if ~isempty(ttl), gnssHighlight(ed.mapH, axMap, S.res, sel, rng, ttl); end
-        elseif lap == 0
-            gnssHighlight(ed.mapH, axMap, S.res, sel, rng, ttl);
-        end
-        if lap > 0
-            gnssLap(ed.mapH, axMap, S.res, lap);
-            markLapBar(ed.h, S.res, lap);
-        end
-        restMarker();
-        showOthers();
-        % the app pans/zooms the map itself (see mapPan / onScroll), so the
-        % built-in axes interactions are switched off; keep the user's view
-        disableDefaultInteractivity(axMap);
-        try axMap.Toolbar.Visible = 'off'; catch, end
-        ed.mapRaw = [axMap.XLim, axMap.YLim];
-        fitMap();
-        mapZoomer.Enable = ~isempty(S.res.posOrigin);
-        syncMapZoom();
-    end
-
-    function tf = barView()
-        % Should the timeline show lap bars? If chosen in the dropdown and a
-        % selected run has laps (Add run works on parked time, which hasn't)
-        tf = strcmp(tlSpeed.Value, 'laps') && ~strcmp(ed.tool, 'add') && ~isempty(S.sel) && ...
-            any(ismember(S.res.laps(:, LAP.run), S.sel));
-    end
-
-    function showLapSoon(q)
-        % Put lap q on the map once the pointer has stayed on it for a moment:
-        % redrawing the map for every lap passed on the way is slow
-        if isempty(lapTimer) || ~isvalid(lapTimer)
-            lapTimer = timer('StartDelay', 0.15, 'ExecutionMode', 'singleShot', 'TimerFcn', @(~, ~) showPendingLap());
-        end
-        ed.lapPending = q;
-        stop(lapTimer);  start(lapTimer);
-    end
-
-    function showPendingLap()
-        if ~isvalid(fig) || isempty(S.res) || ~ed.bars || ed.mapVer ~= S.resVer, return; end
-        q = ed.lapPending;  ed.lapPending = 0;
-        if q == 0 || q ~= ed.lap || isempty(ed.mapH) || ~isvalid(ed.mapH.hi), return; end     % moved on since
-        gnssLap(ed.mapH, axMap, S.res, q, false);
-    end
-
-    function q = lapShown()
-        % Lap on the map while the timeline shows lap bars (row of
-        % S.res.laps; 0 = not in that view): the last one pointed at, or to
-        % begin with the best valid lap of the selected runs
-        q = 0;
-        if ~ed.bars, return; end
-        L = S.res.laps;
-        if ed.lapVer == S.resVer && ed.lap > 0 && ismember(L(ed.lap, LAP.run), S.sel), q = ed.lap;  return; end
-        k = find(ismember(L(:, LAP.run), S.sel));
-        if any(S.res.lapValid(k)), k = k(S.res.lapValid(k) > 0); end
-        [~, b] = min(L(k, LAP.time));
-        q = k(b);  ed.lap = q;  ed.lapVer = S.resVer;
-    end
-
-    function followLap(t)
-        % The pointer (or a dragged end) is at time t: put that lap on the map
-        L = S.res.laps;
-        q = find(reshape(S.res.t(L(:, LAP.startIdx)), [], 1) <= t & reshape(S.res.t(L(:, LAP.endIdx)), [], 1) > t & ismember(L(:, LAP.run), S.sel), 1);
-        if isempty(q) || q == lapShown(), return; end
-        sameRun = L(q, LAP.run) == L(lapShown(), LAP.run);
-        ed.lap = q;  ed.lapVer = S.resVer;
-        if sameRun && ~ed.mapStale && ed.mapVer == S.resVer      % only the lap changes: much quicker
-            markLapBar(ed.h, S.res, q);
-            showLapSoon(q);
-        else
-            drawToolMap();
-        end
+        edHint.Text = t;
     end
 
     function t = snapToLap(t, k)
@@ -1932,134 +1920,6 @@ end
         on = [any(abs(e - rng(1)) < 0.02), any(abs(e - rng(2)) < 0.02)];
         if n == 0 || isequal(rng, R), return; end
         [rng, kept] = safeLapEnds(S.prep, S.P, S.seg, want, rng, [min(R(1), rng(1)), max(R(2), rng(2))], on);
-    end
-
-    function restMarker()
-        % The map's white marker when the mouse isn't on the timeline: where
-        % the run would end if that end is being moved, otherwise hidden
-        if isempty(ed.mapH) || ~isvalid(ed.mapH.marker), return; end
-        if any(strcmp(ed.tool, {'crop', 'add'})) && ed.end == 2 && ~ed.bars
-            showOnMap(ed.rng(2));
-        else
-            set(ed.mapH.marker, 'XData', NaN, 'YData', NaN);
-        end
-    end
-
-    function mapResized()
-        % Refit the map when its space changes. Refitting changes the tick
-        % labels, which changes the plot area and calls this again, for ever
-        % if allowed: so at most 2 refits for one size of the space.
-        if ~isvalid(fig) || ~isvalid(axMap) || strcmp(fig.BeingDeleted, 'on'), return; end      % closing
-        p = axMap.OuterPosition(3:4);
-        if any(abs(p - ed.mapBox) > 1), ed.mapBox = p;  ed.mapFits = 0; end
-        if ed.mapFits >= 2, return; end
-        ed.mapFits = ed.mapFits + 1;
-        fitMap();
-    end
-
-    function fitMap()
-        % Set the map's limits so it fills its space: both axes have the same
-        % scale, so the range that is too short for the space is widened. A
-        % view the user zoomed or moved to keeps its centre and width.
-        if isempty(S.res) || isempty(ed.mapRaw) || isempty(S.res.posOrigin), return; end
-        p = axMap.InnerPosition;
-        if any(p(3:4) < 20), return; end
-        L = ed.mapRaw;  k = p(4) / p(3);
-        dx = max(diff(L(1:2)), diff(L(3:4)) / k);
-        ed.mapFit = [mean(L(1:2)) + [-0.5 0.5] * dx, mean(L(3:4)) + [-0.5 0.5] * dx * k];
-        v = ed.mapFit;
-        if ~isempty(ed.mapView)
-            v = [ed.mapView(1:2), mean(ed.mapView(3:4)) + [-0.5 0.5] * diff(ed.mapView(1:2)) * k];
-        end
-        now = [axMap.XLim, axMap.YLim];
-        if max(abs(now - v)) < 0.005 * diff(v(1:2)), return; end      % already there (also stops this repeating itself)
-        axMap.XLim = v(1:2);  axMap.YLim = v(3:4);
-        syncMapZoom();
-    end
-
-    function setMapShare(f)
-        % Give the map the fraction f of the width, the timeline the rest
-        f = min(max(f, 0.2), 0.8);
-        edPlots.ColumnWidth = {sprintf('%.3fx', 1 - f), 8, sprintf('%.3fx', f)};
-    end
-
-    function showOthers()
-        % "Other runs" tick box; with nothing selected the grey is all there
-        % is, so it always shows
-        if isempty(ed.mapH) || isempty(ed.mapH.grey) || ~isvalid(ed.mapH.grey), return; end
-        nothing = isempty(S.sel) && isempty(ed.tool);
-        oneEnd = any(strcmp(ed.tool, {'crop', 'add'}));        % 20 s on its own would have no track round it
-        ed.mapH.grey.Visible = ~ed.bars && (othersChk.Value || nothing || oneEnd);
-        ed.mapH.same.Visible = ed.bars && othersChk.Value;
-        if ed.bars, othersChk.Text = 'Other laps'; else, othersChk.Text = 'Other runs'; end
-    end
-
-    function mapPan(stage)
-        % Drag on the map to move it: 'start' on mouse down, 'move', 'stop'
-        switch stage
-            case 'start'
-                ed.pan = struct('p0', fig.CurrentPoint, 'xl', axMap.XLim, 'yl', axMap.YLim);
-                fig.Pointer = 'fleur';
-            case 'move'
-                p = axMap.InnerPosition;                  % pixels; with equal axes the larger
-                s = max(diff(ed.pan.xl) / p(3), diff(ed.pan.yl) / p(4));   % ratio is the real scale
-                d = (fig.CurrentPoint - ed.pan.p0) * s;
-                axMap.XLim = ed.pan.xl - d(1);  axMap.YLim = ed.pan.yl - d(2);
-            case 'stop'
-                ed.pan = [];
-                ed.mapView = [axMap.XLim, axMap.YLim];
-                fig.Pointer = 'arrow';
-        end
-    end
-
-    function mapZoom(x, y, f)
-        % Zoom the map by factor f (> 1 = out) about the point (x, y)
-        axMap.XLim = x + (axMap.XLim - x) * f;
-        axMap.YLim = y + (axMap.YLim - y) * f;
-        ed.mapView = [axMap.XLim, axMap.YLim];
-        syncMapZoom();
-    end
-
-    function mapZoomed(z)
-        % Map zoom slider: z = times the fitted view was doubled in scale;
-        % zooms about the middle of the map
-        if isempty(S.res) || isempty(ed.mapFit) || isempty(S.res.posOrigin), return; end
-        ed.sliding = true;
-        mapZoom(mean(axMap.XLim), mean(axMap.YLim), diff(ed.mapFit(1:2)) / 2 ^ z / diff(axMap.XLim));
-        ed.sliding = false;
-    end
-
-    function syncMapZoom()
-        % Put the slider where the map's zoom is (scroll wheel, fit, new run)
-        if ed.sliding || isempty(ed.mapFit), return; end
-        z = log2(diff(ed.mapFit(1:2)) / diff(axMap.XLim));
-        mapZoomer.Value = min(max(z, mapZoomer.Limits(1)), mapZoomer.Limits(2));
-    end
-
-    function mapResetView()
-        ed.mapView = [];
-        drawToolMap();
-    end
-
-    function setHint()
-        switch ed.tool
-            case 'crop'
-                t = 'Drag the orange ends, or type the times  ·  the map shows the end you moved last  ·  then Apply (Esc cancels)';
-                if ed.bars, t = 'Drag the orange ends to the first and last lap to keep  ·  the map shows the lap at that end  ·  then Apply (Esc cancels)'; end
-            case 'add'
-                t = 'Drag the orange ends over the stretch to make into a run, or type the times. Then Apply  ·  Esc cancels  ·  scroll to zoom';
-            case 'split'
-                if strcmp(splitHow.Value, 'click')
-                    t = 'Click to add a split point, drag to move one, right-click to remove one. Then Apply  ·  Esc cancels';
-                else
-                    t = 'The new runs are the moving stretches between stops longer than the time given. Apply to split  ·  Esc cancels';
-                end
-            otherwise
-                t = ['Select runs in the tree or click them on the timeline (Shift-click for several)  ·  scroll to zoom  ·  ', ...
-                    'hover to see the car on the map  ·  map: drag to move, scroll to zoom, double-click to fit'];
-                if ed.bars, t = 'Point at a bar to see that lap on the map  ·  scroll to zoom  ·  map: drag to move, scroll to zoom, double-click to fit'; end
-        end
-        edHint.Text = t;
     end
 
     function applyTool()
@@ -2121,7 +1981,7 @@ end
         end
     end
 
-    % ---- lap line ------------------------------------------------------------
+    % ---- 3.10 Lap line ------------------------------------------------------
     function onLineButton()
         % Start (or cancel) drawing the lap line on the map
         if isempty(S.res) || ~isempty(ed.tool), return; end
@@ -2160,7 +2020,68 @@ end
         edMsg.Text = 'Lap line removed: laps are cut from the gyro heading.';
     end
 
-    % ---- the preview (timeline + map) ------------------------------------------
+    % ---- 3.11 Overview & runs: timeline -------------------------------------
+    function drawEditor()
+        % Timeline + map on the Overview & runs tab
+        if isempty(S.res), return; end
+        hasInv = any(isfinite(S.res.vInv));
+        names = {'Lap times', 'GNSS speed', 'Inverter speed', 'Both speeds'};  vals = {'laps', 'gnss', 'inv', 'both'};
+        n = 2 + 2 * hasInv;                             % no inverter speed in this log: not offered
+        if numel(tlSpeed.Items) ~= n, set(tlSpeed, 'Items', names(1:n), 'ItemsData', vals(1:n)); end
+        redrawTimeline();
+        delete(ed.tmp(isgraphics(ed.tmp)));  ed.tmp = [];
+        drawToolMap();
+        showSelected();
+        setHint();
+        setEditorButtons();
+    end
+
+    function onTimelineView()
+        % Lap times / speed dropdown
+        if isempty(S.res), return; end
+        redrawTimeline();
+        drawToolMap();
+        setHint();
+    end
+
+    function redrawTimeline()
+        % Just the timeline (e.g. the speed dropdown changed): the map,
+        % selection and tool state stay as they are
+        if isempty(S.res), return; end
+        ed.bars = barView();
+        if ed.bars
+            ed.h = plotLapBars(axTl, S.res, S.sel);
+            markLapBar(ed.h, S.res, lapShown());
+        else
+            ed.h = plotRunTimeline(axTl, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));
+        end
+        zoomTimeline(ed.xl);
+        ed.ov = gobjects(0);
+        drawToolOverlay();
+    end
+
+    function tf = barView()
+        % Should the timeline show lap bars? If chosen in the dropdown and a
+        % selected run has laps (Add run works on parked time, which hasn't)
+        tf = strcmp(tlSpeed.Value, 'laps') && ~strcmp(ed.tool, 'add') && ~isempty(S.sel) && ...
+            any(ismember(S.res.laps(:, LAP.run), S.sel));
+    end
+
+    function setEditorButtons()
+        has = ~isempty(S.res);
+        idle = has && isempty(ed.tool) && ed.lineStep == 0;
+        hasPos = has && ~isempty(S.res.posOrigin);
+        cropBtn.Enable = idle && isscalar(S.sel);
+        splitBtn.Enable = idle && isscalar(S.sel);
+        addBtn.Enable = idle;
+        mergeBtn.Enable = idle && numel(S.sel) >= 2;
+        delBtn.Enable = idle && ~isempty(S.sel);
+        lineBtn.Enable = hasPos && isempty(ed.tool);
+        clearLineBtn.Enable = hasPos && isempty(ed.tool) && ~isempty(S.seg.lapLine);
+        if ed.lineStep > 0, lineBtn.Text = 'Cancel line'; else, lineBtn.Text = 'Draw lap line'; end
+        if ~hasPos, lineBtn.Tooltip = 'Needs GNSS position (latitude/longitude, CAN ID 0xD1) in the log'; end
+    end
+
     function zoomTimeline(xl)
         % Set the timeline's x range (empty = whole log)
         if isempty(S.res), return; end
@@ -2218,60 +2139,225 @@ end
         zoomTimeline(left + [0 diff(ed.xl)]);
     end
 
-    function drawEditor()
-        % Timeline + map on the Overview & runs tab
+    % ---- 3.12 Overview & runs: GNSS map -------------------------------------
+    function drawToolMap()
+        % GNSS map: the tool's preview if a tool is open, else the selection
         if isempty(S.res), return; end
-        hasInv = any(isfinite(S.res.vInv));
-        names = {'Lap times', 'GNSS speed', 'Inverter speed', 'Both speeds'};  vals = {'laps', 'gnss', 'inv', 'both'};
-        n = 2 + 2 * hasInv;                             % no inverter speed in this log: not offered
-        if numel(tlSpeed.Items) ~= n, set(tlSpeed, 'Items', names(1:n), 'ItemsData', vals(1:n)); end
-        redrawTimeline();
-        delete(ed.tmp(isgraphics(ed.tmp)));  ed.tmp = [];
-        drawToolMap();
-        showSelected();
-        setHint();
-        setEditorButtons();
-    end
-
-    function onTimelineView()
-        % Lap times / speed dropdown
-        if isempty(S.res), return; end
-        redrawTimeline();
-        drawToolMap();
-        setHint();
-    end
-
-    function redrawTimeline()
-        % Just the timeline (e.g. the speed dropdown changed): the map,
-        % selection and tool state stay as they are
-        if isempty(S.res), return; end
-        ed.bars = barView();
-        if ed.bars
-            ed.h = plotLapBars(axTl, S.res, S.sel);
-            markLapBar(ed.h, S.res, lapShown());
-        else
-            ed.h = plotRunTimeline(axTl, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));
+        ed.mapStale = false;
+        sel = S.sel;  rng = zeros(0, 2);  ttl = '';  lap = lapShown();
+        if lap > 0
+            sel = [];                                   % one lap at a time, drawn below
+        elseif any(strcmp(ed.tool, {'crop', 'add'}))
+            % just the 20 s inside the end being moved: the whole run would
+            % be every lap on top of each other
+            sel = [];  w = min(20, diff(ed.rng));
+            if ed.end == 1
+                rng = ed.rng(1) + [0 w];  ttl = sprintf('First %.0f s of the run (green = start)', w);
+            else
+                rng = ed.rng(2) - [w 0];  ttl = sprintf('Last %.0f s of the run (white = end)', w);
+            end
+        elseif strcmp(ed.tool, 'split')
+            sel = [];  rng = toolPieces();
         end
-        zoomTimeline(ed.xl);
-        ed.ov = gobjects(0);
-        drawToolOverlay();
+        % same runs as when the map was drawn: only recolour the highlight
+        % (much faster than redrawing every GNSS fix in the log)
+        if ed.mapVer ~= S.resVer || isempty(ed.mapH) || ~isvalid(ed.mapH.marker)
+            ed.mapH = plotGnssMap(axMap, S.res, sel, rng);
+            ed.mapVer = S.resVer;
+            if ~isempty(ttl), gnssHighlight(ed.mapH, axMap, S.res, sel, rng, ttl); end
+        elseif lap == 0
+            gnssHighlight(ed.mapH, axMap, S.res, sel, rng, ttl);
+        end
+        if lap > 0
+            gnssLap(ed.mapH, axMap, S.res, lap);
+            markLapBar(ed.h, S.res, lap);
+        end
+        restMarker();
+        showOthers();
+        % the app pans/zooms the map itself (see mapPan / onScroll), so the
+        % built-in axes interactions are switched off; keep the user's view
+        disableDefaultInteractivity(axMap);
+        try axMap.Toolbar.Visible = 'off'; catch, end
+        ed.mapRaw = [axMap.XLim, axMap.YLim];
+        fitMap();
+        mapZoomer.Enable = ~isempty(S.res.posOrigin);
+        syncMapZoom();
     end
 
-    function setEditorButtons()
-        has = ~isempty(S.res);
-        idle = has && isempty(ed.tool) && ed.lineStep == 0;
-        hasPos = has && ~isempty(S.res.posOrigin);
-        cropBtn.Enable = idle && isscalar(S.sel);
-        splitBtn.Enable = idle && isscalar(S.sel);
-        addBtn.Enable = idle;
-        mergeBtn.Enable = idle && numel(S.sel) >= 2;
-        delBtn.Enable = idle && ~isempty(S.sel);
-        lineBtn.Enable = hasPos && isempty(ed.tool);
-        clearLineBtn.Enable = hasPos && isempty(ed.tool) && ~isempty(S.seg.lapLine);
-        if ed.lineStep > 0, lineBtn.Text = 'Cancel line'; else, lineBtn.Text = 'Draw lap line'; end
-        if ~hasPos, lineBtn.Tooltip = 'Needs GNSS position (latitude/longitude, CAN ID 0xD1) in the log'; end
+    function restMarker()
+        % The map's white marker when the mouse isn't on the timeline: where
+        % the run would end if that end is being moved, otherwise hidden
+        if isempty(ed.mapH) || ~isvalid(ed.mapH.marker), return; end
+        if any(strcmp(ed.tool, {'crop', 'add'})) && ed.end == 2 && ~ed.bars
+            showOnMap(ed.rng(2));
+        else
+            set(ed.mapH.marker, 'XData', NaN, 'YData', NaN);
+        end
     end
 
+    function showOthers()
+        % "Other runs" tick box; with nothing selected the grey is all there
+        % is, so it always shows
+        if isempty(ed.mapH) || isempty(ed.mapH.grey) || ~isvalid(ed.mapH.grey), return; end
+        nothing = isempty(S.sel) && isempty(ed.tool);
+        oneEnd = any(strcmp(ed.tool, {'crop', 'add'}));        % 20 s on its own would have no track round it
+        ed.mapH.grey.Visible = ~ed.bars && (othersChk.Value || nothing || oneEnd);
+        ed.mapH.same.Visible = ed.bars && othersChk.Value;
+        if ed.bars, othersChk.Text = 'Other laps'; else, othersChk.Text = 'Other runs'; end
+    end
+
+    function showOnMap(tt)
+        % Move the map's marker to where the car was at time tt
+        if isempty(ed.mapH) || ~isvalid(ed.mapH.marker) || isempty(S.res.posOrigin), return; end
+        % look the time up (the clock has gaps where the logger was off, so
+        % the sample number can't be worked out from the time)
+        t = S.res.t;  n = numel(t);
+        k = find(t >= tt, 1);
+        if isempty(k), k = n; end
+        if k > 1 && tt - t(k - 1) < t(k) - tt, k = k - 1; end
+        if ~isfinite(S.res.posX(k))
+            % no GNSS fix on this sample: nearest one with a fix within 1 s
+            w = max(1, k - 100):min(n, k + 100);
+            w = w(isfinite(S.res.posX(w)) & abs(t(w) - tt) < 1);
+            [~, q] = min(abs(t(w) - tt));
+            if isempty(q), set(ed.mapH.marker, 'XData', NaN, 'YData', NaN);  return; end
+            k = w(q);
+        end
+        set(ed.mapH.marker, 'XData', S.res.posX(k), 'YData', S.res.posY(k));
+    end
+
+    function mapResized()
+        % Refit the map when its space changes. Refitting changes the tick
+        % labels, which changes the plot area and calls this again, for ever
+        % if allowed: so at most 2 refits for one size of the space.
+        if ~isvalid(fig) || ~isvalid(axMap) || strcmp(fig.BeingDeleted, 'on'), return; end      % closing
+        p = axMap.OuterPosition(3:4);
+        if any(abs(p - ed.mapBox) > 1), ed.mapBox = p;  ed.mapFits = 0; end
+        if ed.mapFits >= 2, return; end
+        ed.mapFits = ed.mapFits + 1;
+        fitMap();
+    end
+
+    function fitMap()
+        % Set the map's limits so it fills its space: both axes have the same
+        % scale, so the range that is too short for the space is widened. A
+        % view the user zoomed or moved to keeps its centre and width.
+        if isempty(S.res) || isempty(ed.mapRaw) || isempty(S.res.posOrigin), return; end
+        p = axMap.InnerPosition;
+        if any(p(3:4) < 20), return; end
+        L = ed.mapRaw;  k = p(4) / p(3);
+        dx = max(diff(L(1:2)), diff(L(3:4)) / k);
+        ed.mapFit = [mean(L(1:2)) + [-0.5 0.5] * dx, mean(L(3:4)) + [-0.5 0.5] * dx * k];
+        v = ed.mapFit;
+        if ~isempty(ed.mapView)
+            v = [ed.mapView(1:2), mean(ed.mapView(3:4)) + [-0.5 0.5] * diff(ed.mapView(1:2)) * k];
+        end
+        now = [axMap.XLim, axMap.YLim];
+        if max(abs(now - v)) < 0.005 * diff(v(1:2)), return; end      % already there (also stops this repeating itself)
+        axMap.XLim = v(1:2);  axMap.YLim = v(3:4);
+        syncMapZoom();
+    end
+
+    function setMapShare(f)
+        % Give the map the fraction f of the width, the timeline the rest
+        f = min(max(f, 0.2), 0.8);
+        edPlots.ColumnWidth = {sprintf('%.3fx', 1 - f), 8, sprintf('%.3fx', f)};
+    end
+
+    function mapPan(stage)
+        % Drag on the map to move it: 'start' on mouse down, 'move', 'stop'
+        switch stage
+            case 'start'
+                ed.pan = struct('p0', fig.CurrentPoint, 'xl', axMap.XLim, 'yl', axMap.YLim);
+                fig.Pointer = 'fleur';
+            case 'move'
+                p = axMap.InnerPosition;                  % pixels; with equal axes the larger
+                s = max(diff(ed.pan.xl) / p(3), diff(ed.pan.yl) / p(4));   % ratio is the real scale
+                d = (fig.CurrentPoint - ed.pan.p0) * s;
+                axMap.XLim = ed.pan.xl - d(1);  axMap.YLim = ed.pan.yl - d(2);
+            case 'stop'
+                ed.pan = [];
+                ed.mapView = [axMap.XLim, axMap.YLim];
+                fig.Pointer = 'arrow';
+        end
+    end
+
+    function mapZoom(x, y, f)
+        % Zoom the map by factor f (> 1 = out) about the point (x, y)
+        axMap.XLim = x + (axMap.XLim - x) * f;
+        axMap.YLim = y + (axMap.YLim - y) * f;
+        ed.mapView = [axMap.XLim, axMap.YLim];
+        syncMapZoom();
+    end
+
+    function mapZoomed(z)
+        % Map zoom slider: z = times the fitted view was doubled in scale;
+        % zooms about the middle of the map
+        if isempty(S.res) || isempty(ed.mapFit) || isempty(S.res.posOrigin), return; end
+        ed.sliding = true;
+        mapZoom(mean(axMap.XLim), mean(axMap.YLim), diff(ed.mapFit(1:2)) / 2 ^ z / diff(axMap.XLim));
+        ed.sliding = false;
+    end
+
+    function syncMapZoom()
+        % Put the slider where the map's zoom is (scroll wheel, fit, new run)
+        if ed.sliding || isempty(ed.mapFit), return; end
+        z = log2(diff(ed.mapFit(1:2)) / diff(axMap.XLim));
+        mapZoomer.Value = min(max(z, mapZoomer.Limits(1)), mapZoomer.Limits(2));
+    end
+
+    function mapResetView()
+        ed.mapView = [];
+        drawToolMap();
+    end
+
+    function q = lapShown()
+        % Lap on the map while the timeline shows lap bars (row of
+        % S.res.laps; 0 = not in that view): the last one pointed at, or to
+        % begin with the best valid lap of the selected runs
+        q = 0;
+        if ~ed.bars, return; end
+        L = S.res.laps;
+        if ed.lapVer == S.resVer && ed.lap > 0 && ismember(L(ed.lap, LAP.run), S.sel), q = ed.lap;  return; end
+        k = find(ismember(L(:, LAP.run), S.sel));
+        if any(S.res.lapValid(k)), k = k(S.res.lapValid(k) > 0); end
+        [~, b] = min(L(k, LAP.time));
+        q = k(b);  ed.lap = q;  ed.lapVer = S.resVer;
+    end
+
+    function followLap(t)
+        % The pointer (or a dragged end) is at time t: put that lap on the map
+        L = S.res.laps;
+        q = find(reshape(S.res.t(L(:, LAP.startIdx)), [], 1) <= t & reshape(S.res.t(L(:, LAP.endIdx)), [], 1) > t & ismember(L(:, LAP.run), S.sel), 1);
+        if isempty(q) || q == lapShown(), return; end
+        sameRun = L(q, LAP.run) == L(lapShown(), LAP.run);
+        ed.lap = q;  ed.lapVer = S.resVer;
+        if sameRun && ~ed.mapStale && ed.mapVer == S.resVer      % only the lap changes: much quicker
+            markLapBar(ed.h, S.res, q);
+            showLapSoon(q);
+        else
+            drawToolMap();
+        end
+    end
+
+    function showLapSoon(q)
+        % Put lap q on the map once the pointer has stayed on it for a moment:
+        % redrawing the map for every lap passed on the way is slow
+        if isempty(lapTimer) || ~isvalid(lapTimer)
+            lapTimer = timer('StartDelay', 0.15, 'ExecutionMode', 'singleShot', 'TimerFcn', @(~, ~) showPendingLap());
+        end
+        ed.lapPending = q;
+        stop(lapTimer);  start(lapTimer);
+    end
+
+    function showPendingLap()
+        if ~isvalid(fig) || isempty(S.res) || ~ed.bars || ed.mapVer ~= S.resVer, return; end
+        q = ed.lapPending;  ed.lapPending = 0;
+        if q == 0 || q ~= ed.lap || isempty(ed.mapH) || ~isvalid(ed.mapH.hi), return; end     % moved on since
+        gnssLap(ed.mapH, axMap, S.res, q, false);
+    end
+
+    % ---- 3.13 Overview & runs: mouse and keys on the timeline and map -------
     % mouse handling for the preview (called from onMouseDown/Move/Up)
     function [inside, x, y] = pointerIn(ax)
         cp = ax.CurrentPoint;  x = cp(1, 1);  y = cp(1, 2);
@@ -2403,26 +2489,6 @@ end
         end
     end
 
-    function showOnMap(tt)
-        % Move the map's marker to where the car was at time tt
-        if isempty(ed.mapH) || ~isvalid(ed.mapH.marker) || isempty(S.res.posOrigin), return; end
-        % look the time up (the clock has gaps where the logger was off, so
-        % the sample number can't be worked out from the time)
-        t = S.res.t;  n = numel(t);
-        k = find(t >= tt, 1);
-        if isempty(k), k = n; end
-        if k > 1 && tt - t(k - 1) < t(k) - tt, k = k - 1; end
-        if ~isfinite(S.res.posX(k))
-            % no GNSS fix on this sample: nearest one with a fix within 1 s
-            w = max(1, k - 100):min(n, k + 100);
-            w = w(isfinite(S.res.posX(w)) & abs(t(w) - tt) < 1);
-            [~, q] = min(abs(t(w) - tt));
-            if isempty(q), set(ed.mapH.marker, 'XData', NaN, 'YData', NaN);  return; end
-            k = w(q);
-        end
-        set(ed.mapH.marker, 'XData', S.res.posX(k), 'YData', S.res.posY(k));
-    end
-
     function editorUp()
         if ~isempty(ed.pan), mapPan('stop');  return; end
         if ed.drag == 0, return; end
@@ -2460,50 +2526,7 @@ end
         if ed.lineStep > 0, onLineButton(); end
     end
 
-    % ---- the split file next to a log --------------------------------------------
-    function ok = saveSplitsTo(fname, rr)
-        % <log>.splits.json for runs rr (rows of S.seg.runs): run times
-        % (logger clock, s), names, split groups, lap line, hand lap times, and the open tabs
-        ok = false;
-        R = S.seg.runs(rr, :);  names = S.seg.runName(rr);  grp = S.seg.group(rr);
-        for q = 1:numel(grp)                    % a group needs two parts to mean anything
-            if ~isempty(grp{q}) && nnz(strcmp(grp, grp{q})) < 2, grp{q} = ''; end
-        end
-        runs = struct('start_s', num2cell(R(:, 1)), 'end_s', num2cell(R(:, 2)), ...
-            'name', names(:), 'group', grp(:), 'start', cellstr(clockStr(S.res, R(:, 1))), ...
-            'finish', cellstr(clockStr(S.res, R(:, 2))));
-        runs = num2cell(runs);                  % a cell array is always written as a JSON list
-        if isempty(rr), runs = {}; end
-        line = {};
-        if ~isempty(S.seg.lapLine)
-            line = num2cell(struct('lat', num2cell(S.seg.lapLine(:, 1)), 'lon', num2cell(S.seg.lapLine(:, 2))));
-        end
-        hand = {};
-        if ~isempty(S.handKey)
-            th = S.prep.t(S.handKey(:));  keep = false(size(th));
-            for q = 1:size(R, 1), keep = keep | (th >= R(q, 1) & th <= R(q, 2)); end
-            keep = keep & isfinite(S.handVal(:));
-            if any(keep)
-                hand = num2cell(struct('lapStart_s', num2cell(th(keep)), 'hand_s', num2cell(S.handVal(keep)')));
-            end
-        end
-        logName = regexprep(fname, '\.splits\.json$', '');
-        [~, base] = fileparts(logName);
-        out = struct('log', [base '.mf4'], 'note', ['Written by IMUAnalyser. Times are seconds on the logger clock; ', ...
-            'start/finish are for reading only. Delete this file to start again from one run per logged stretch.'], ...
-            'runsSetByHand', S.seg.manual || numel(rr) < size(S.seg.runs, 1), 'runs', {runs}, 'lapLine', {line}, ...
-            'lapStarts_s', {num2cell(S.seg.lapStarts(:)')}, 'handLapTimes', {hand}, 'openTabs', {openTabs()});
-        try
-            fid = fopen(fname, 'w');
-            fwrite(fid, jsonencode(out, 'PrettyPrint', true));
-            fclose(fid);
-            ok = true;
-        catch err
-            uialert(fig, sprintf('Could not save %s:\n%s', fname, err.message), 'Save failed');
-        end
-    end
-
-    % ---- Corners tab filters -------------------------------------------------
+    % ---- 3.14 Corners tab filters -------------------------------------------
     function onCornerRunPicked()
         % Rebuild the Run and Corner dropdowns (the corner list depends on
         % the run), keeping the current choices where possible.
@@ -2563,7 +2586,7 @@ end
         updateCorners();
     end
 
-    % ---- g-g & roll ----------------------------------------------------------
+    % ---- 3.15 g-g & roll tab ------------------------------------------------
     function drawGG()
         if isempty(S.view), return; end
         sets = compareSets();
@@ -2601,7 +2624,7 @@ end
         if numel(sets) < 2, sets = sets([]); end          % one group alone: compare its runs
     end
 
-    % ---- Plot tabs ------------------------------------------------------------
+    % ---- 3.16 Plot tabs -----------------------------------------------------
     % Each has its own controls on the left (name, run, x axis, channels to
     % tick, layout, style) and its plot on the right. Its choices are kept in
     % plotTabs(k).cfg and saved with the log or session.
@@ -2828,7 +2851,7 @@ end
         onTabChanged();
     end
 
-    % ---- Opening and closing tabs ------------------------------------
+    % ---- 3.17 Opening and closing tabs --------------------------------------
     function tf = isOpen(tb)
         tf = any(tabs.Children == tb);
     end
@@ -2993,7 +3016,7 @@ end
         setpref('IMUAnalyser', 'tabs', jsonencode(struct('tabs', {list})));
     end
 
-    % ---- Pop out and Export ------------------------------------------------
+    % ---- 3.18 Pop out and Export --------------------------------------------
     function onPopOut()
         % Redraw the current tab's plot in a normal figure window
         if isempty(S.view), return; end
@@ -3088,7 +3111,7 @@ end
         uialert(fig, sprintf('Saved the plots on your open tabs and %s (%s) to\n%s', [base '_results.xlsx'], what, folder), 'Export done', 'Icon', 'success');
     end
 
-    % ---- draggable dividers --------------------------------------------------
+    % ---- 3.19 Draggable dividers (and the window's mouse callbacks) ----------
     function k = hitDivider()
         % Which divider is under the mouse: 1 = main, 2 = lap times, 3 = map, 0 = none
         k = 0;
@@ -3171,6 +3194,7 @@ end
         drag.active = 0;
         editorUp();
     end
+
 end
 
 % The analysis (section 4), tables (5), plots (6) and helpers (7) are in
