@@ -114,7 +114,7 @@ All thresholds are editable in **Settings**; the defaults match the August repor
 | IMU mounting found from data (2025) | ≈19°, vs 18.6° measured in the August report |
 | 2025 combined MF4 | Identical to the source data; all 12.2 M undecoded frames kept |
 | Regression test | `runtests('IMUAnalyserTest')` from this folder (about a minute): opens the Bicester, dry and wet logs and checks runs, laps, corner passes, best lap, grip ceiling and roll gradient are unchanged. Run it after changing any calculation |
-| Code | Code Analyzer clean; `IMUAnalyser.m` (window and callbacks) + `private/` (analysis, tables, plots, helpers: one function per file) |
+| Code | Code Analyzer clean; `IMUAnalyser.m` (window and callbacks, in numbered parts listed in its header) + `private/` (analysis, tables, plots, file reading and writing, helpers: one function per file) |
 
 ## Assumptions and limitations
 - Needs a **decoded** MF4, one file per session. Gyro in **°/s** (not checked).

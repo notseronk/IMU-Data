@@ -40,16 +40,23 @@ function IMUAnalyser(mf4File)
 % -------------------------------------------------------------------------
 % HOW THE CODE IS ORGANISED
 % This file (read it top to bottom):
-%   1. CONFIGURATION   which CAN messages and signals are used; default settings
-%   2. USER INTERFACE  builds the window: left panel + one tab per plot/table
-%   3. CALLBACKS       what happens when a button, dropdown or table is used
+%   1. CONFIGURATION   which CAN messages and signals are used; default settings;
+%                      the app state S (log, analysis, selection), fields commented
+%   2. USER INTERFACE  builds the window: left panel + one tab per plot/table.
+%                      Ends with the Overview & runs tab's state (tool,
+%                      tlState, mapState, lineDraw), every field commented.
+%   3. CALLBACKS       what happens when a button, dropdown or table is used,
+%                      in 19 numbered parts (contents list at its start)
 % The "private" folder next to it, one function per file (MATLAB finds
 % them automatically for this app):
 %   4. ANALYSIS        imuAnalyse, imuPrepare, imuSegment and one function per step.
 %                      No UI code - every calculation in the app is here.
 %   5. TABLES          turn the analysis results into the tables in the app
 %   6. PLOTS           one function per plot
-%   7. HELPERS         small maths utilities
+%   7. FILES           reading the MF4 (detectGroups, readRole), the split file
+%                      (loadSplits, writeSplitsFile), cropped MF4 and Export
+%                      spreadsheet (writeCroppedMf4, writeResultsXlsx)
+%   8. HELPERS         small maths utilities
 %
 % DATA FLOW
 %   MF4 file --detectGroups--> which channel group holds which signal
@@ -3064,7 +3071,7 @@ end
 
 end
 
-% The analysis (section 4), tables (5), plots (6) and helpers (7) are in
+% The analysis (section 4), tables (5), plots (6), files (7) and helpers (8) are in
 % the "private" folder next to this file, one function per file. MATLAB
 % finds them automatically for this app (and only for it), so nothing
 % needs adding to the path. Start with private/imuPrepare.m and
