@@ -94,9 +94,11 @@ dd = findall(fig, 'Type', 'uidropdown');
 splitHow = dd(arrayfun(@(q) isequal(q.ItemsData, {'click', 'stops'}), dd));
 tlSpeed = dd(arrayfun(@(q) iscell(q.ItemsData) && ~isempty(q.ItemsData) && strcmp(q.ItemsData{1}, 'laps'), dd));
 
-nErr = 0;  nSteps = 0;
+nErr = 0;  nSteps = 0;  before = [];  after = [];
 step('open', @() 0);
 step('crop: whole laps', @cropWholeLaps);
+step('undo (Ctrl+Z)', @undoCrop);
+step('redo', @redoCrop);
 step('crop: drag an end', @cropDrag);
 step('split: at stops', @splitAtStops);
 step('split: by click', @splitByClick);
@@ -122,8 +124,21 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
 
     % ---- the steps ------------------------------------------------------
     function cropWholeLaps()
+        before = getA();  before = before.res;
         pick(2);  press('Crop');  press('Whole laps');
         tc.press(axTl, at(axTl, 0.3, 0.5));  press('Apply');
+        after = getA();  after = after.res;
+    end
+    function undoCrop()
+        fig.WindowKeyPressFcn(fig, struct('Key', 'z', 'Modifier', {{'control'}}));
+        cur = getA();
+        assert(isequal(cur.res.laps, before.laps) && isequal(cur.res.runName, before.runName), ...
+            'Undo did not give back the runs and laps from before the crop');
+    end
+    function redoCrop()
+        press('Redo');
+        cur = getA();
+        assert(isequal(cur.res.laps, after.laps), 'Redo did not give back the crop');
     end
     function cropDrag()
         tlSpeed.Value = 'gnss';  tlSpeed.ValueChangedFcn(tlSpeed, []);

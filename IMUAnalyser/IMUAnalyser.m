@@ -44,7 +44,8 @@ function IMUAnalyser(mf4File)
 %                      the app state S (log, analysis, selection), fields commented
 %   2. USER INTERFACE  builds the window: left panel + one tab per plot/table.
 %                      Ends with the Overview & runs tab's state (tool,
-%                      tlState, mapState, lineDraw), every field commented.
+%                      tlState, mapState, lineDraw) and the undo history
+%                      (editHist), every field commented.
 %   3. CALLBACKS       what happens when a button, dropdown or table is used,
 %                      in 19 numbered parts (contents list at its start)
 % The "private" folder next to it, one function per file (MATLAB finds
@@ -280,14 +281,14 @@ lapSplit = uipanel(lapGrid, 'BackgroundColor', [0.55 0.55 0.55], 'BorderType', '
 lapTable = uitable(lapGrid, 'RowName', {}, 'CellEditCallback', @onHandEdit);
 
 % Overview & runs: preview of the selected runs, and the run tools.
-%   [ tools: Crop Split Add Merge Delete [Keep original] | Lap line ... ]
+%   [ tools: Crop Split Add Merge Delete [Keep original] | Undo Redo | Lap line ... ]
 %   [ tool panel: changes with the tool (name / crop range / split points) ]
 %   [ preview: speed vs time  |  GNSS map                                 ]
 %   [ hint for the current tool                                           ]
 % A tool (Crop, Split, Add run) only previews until you press Apply.
 g = uigridlayout(tabRuns, [4 1]);  g.RowHeight = {30, 30, '1x', 20};  g.RowSpacing = 4;
-edBar = uigridlayout(g, [1 12]);  edBar.Padding = [0 0 0 0];  edBar.ColumnSpacing = 6;
-edBar.ColumnWidth = {60, 60, 70, 60, 60, 110, 12, 95, 95, 80, 130, '1x'};
+edBar = uigridlayout(g, [1 15]);  edBar.Padding = [0 0 0 0];  edBar.ColumnSpacing = 6;
+edBar.ColumnWidth = {60, 60, 70, 60, 60, 110, 12, 55, 55, 12, 95, 95, 80, 130, '1x'};
 cropBtn = uibutton(edBar, 'Text', 'Crop', 'ButtonPushedFcn', @(~, ~) startTool('crop'), ...
     'Tooltip', 'Trim the selected run: drag its start/end on the preview or type them, then Apply');
 splitBtn = uibutton(edBar, 'Text', 'Split', 'ButtonPushedFcn', @(~, ~) startTool('split'), ...
@@ -301,6 +302,11 @@ delBtn = uibutton(edBar, 'Text', 'Delete', 'ButtonPushedFcn', @(~, ~) onDeleteRu
 keepChk = uicheckbox(edBar, 'Text', 'Keep original', 'Value', true, 'Tooltip', ...
     ['Split: keep the original run as a group in the tree (select the group to see it whole). ', ...
     'Off: the pieces replace it.']);
+uilabel(edBar, 'Text', '|', 'HorizontalAlignment', 'center', 'FontColor', [0.6 0.6 0.6]);
+undoBtn = uibutton(edBar, 'Text', 'Undo', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onUndo(), ...
+    'Tooltip', 'Undo the last edit to the runs, names, lap line or hand lap times (Ctrl+Z)');
+redoBtn = uibutton(edBar, 'Text', 'Redo', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onRedo(), ...
+    'Tooltip', 'Redo the edit just undone (Ctrl+Y)');
 uilabel(edBar, 'Text', '|', 'HorizontalAlignment', 'center', 'FontColor', [0.6 0.6 0.6]);
 lineBtn = uibutton(edBar, 'Text', 'Draw lap line', 'ButtonPushedFcn', @(~, ~) onLineButton(), 'Tooltip', ...
     'Click two points on the map, one each side of the track. Laps are then cut where the car crosses the line.');
@@ -521,6 +527,13 @@ lineDraw = struct( ...
     'step',  0, ...                       % 0 = not drawing, 1/2 = waiting for the first/second end
     'pt',    [], ...                      % the first end [x y] (m)
     'marks', []);                         % the + drawn at the first end
+% editHist: undo / redo of edits to the runs (Crop, Split, Add run, Delete,
+% Merge, names, lap line, hand lap times; not settings or plot tab choices).
+% Each entry is what remember() saved just before an edit (see snapshot).
+editHist = struct( ...
+    'undo', {{}}, ...                     % oldest first; Undo takes the last
+    'redo', {{}}, ...                     % edits undone; cleared by a new edit
+    'max',  50);                          % entries kept
 trackKey = {};                % what the track map shows: {results version, selection, run, lap, run name}
 fig.WindowButtonDownFcn   = @onMouseDown;
 fig.WindowButtonMotionFcn = @onMouseMove;
@@ -631,6 +644,7 @@ end
         if ~isempty(tool.kind), endTool(''); end
         S.sel = zeros(1, 0);  S.selGroup = '';  S.view = [];  tlState.xl = [];  lineDraw.step = 0;  mapState.view = [];
         S.handKey = zeros(1, 0);  S.handVal = zeros(1, 0);
+        editHist.undo = {};  editHist.redo = {};
         for k = 1:numel(plotTabs)
             plotTabs(k).cfg.runs = zeros(0, 2);  plotTabs(k).view = [];
             if isnumeric(plotTabs(k).cfg.lap), plotTabs(k).cfg.lap = 'all'; end
@@ -1197,6 +1211,7 @@ end
         if isempty(val), val = NaN; end
         key = S.view.laps(row, LAP.startIdx);
         k = find(S.handKey == key, 1);
+        remember('Hand lap time');
         if isempty(k), S.handKey(end + 1) = key;  k = numel(S.handKey); end
         S.handVal(k) = val;
         setDirty(true);
@@ -1450,6 +1465,7 @@ end
         if ~isempty(S.selGroup)
             if isempty(val) || strcmp(val, S.selGroup), showSelected();  return; end
             val = uniqueGroupName(val);
+            remember('Rename');
             S.seg.group(strcmp(S.seg.group, S.selGroup)) = {val};
             S.selGroup = val;
             buildTree();  showSelected();                  % nothing else depends on a group's name
@@ -1457,6 +1473,8 @@ end
             setDirty(true);
             return;
         elseif isscalar(S.sel)
+            if strcmp(val, S.res.runName{S.sel}), showSelected();  return; end     % not changed
+            remember('Rename');
             if ~isempty(val) && isempty(regexp(val, '^Run \d+$', 'once'))
                 renameRun(S.sel, val);  return;           % a default name ("Run 3") follows the run order: see runSegment
             end
@@ -1494,6 +1512,7 @@ end
                 'logged stretch. Your run names and edits are lost.'], 'Delete every run', ...
                 'Options', {'Delete and start again', 'Cancel'}, 'DefaultOption', 2, 'CancelOption', 2);
             if strcmp(ok, 'Cancel'), return; end
+            remember('Delete every run');
             S.seg.runs = zeros(0, 2);  S.seg.runName = cell(0, 1);  S.seg.group = cell(0, 1);  S.seg.manual = false;
             S.sel = zeros(1, 0);  S.selGroup = '';
             commitEdit(false);
@@ -1505,6 +1524,7 @@ end
                 'Options', {'Delete', 'Cancel'}, 'DefaultOption', 2, 'CancelOption', 2);
             if ~strcmp(ok, 'Delete'), return; end
         end
+        remember('Delete');
         S.seg.runs(r, :) = [];  S.seg.runName(r) = [];  S.seg.group(r) = [];
         S.selGroup = '';
         commitEdit(true, zeros(0, 2));
@@ -1514,6 +1534,7 @@ end
     function onMergeRuns()
         r = S.sel;
         if numel(r) < 2, edMsg.Text = 'Select two or more runs (Ctrl-click in the tree), or a split group, to merge.';  return; end
+        remember('Merge');
         R = S.seg.runs;
         span = [min(R(r, 1)), max(R(r, 2))];
         inside = find(R(:, 1) < span(2) & R(:, 2) > span(1));     % includes any runs in between
@@ -1533,6 +1554,45 @@ end
         msg = sprintf('%d runs merged.', numel(inside));
         if numel(inside) > numel(r), msg = [msg ' (including the runs in between)']; end
         edMsg.Text = msg;
+    end
+
+    % Undo / Redo: before an edit, remember() keeps the state it changes;
+    % Undo puts the last one back (and keeps the state it replaces for Redo)
+    function remember(what)
+        if isempty(S.res), return; end
+        editHist.undo{end + 1} = snapshot(what);
+        if numel(editHist.undo) > editHist.max, editHist.undo(1) = []; end
+        editHist.redo = {};
+        setEditorButtons();
+    end
+
+    function s = snapshot(what)
+        % What an edit can change: the runs, names, groups and lap line
+        % (S.seg), hand lap times, and which runs are selected
+        s = struct('what', what, 'seg', S.seg, 'handKey', S.handKey, 'handVal', S.handVal, ...
+            'selT', selIntervals(), 'selGroup', S.selGroup);
+    end
+
+    function onUndo(), stepHistory('undo', 'redo', 'Undone'); end
+    function onRedo(), stepHistory('redo', 'undo', 'Redone'); end
+
+    function stepHistory(from, to, verb)
+        % Undo (from = 'undo', to = 'redo') or Redo (the other way round)
+        if isempty(S.res) || isempty(editHist.(from)), return; end
+        if ~isempty(tool.kind), endTool(''); end
+        if lineDraw.step > 0, onLineButton(); end
+        s = editHist.(from){end};  editHist.(from)(end) = [];
+        editHist.(to){end + 1} = snapshot(s.what);
+        sameRuns = isequaln(s.seg, S.seg);
+        S.seg = s.seg;  S.handKey = s.handKey;  S.handVal = s.handVal;  S.selGroup = s.selGroup;
+        if sameRuns
+            S.stale = allViews();  onTabChanged();   % only hand lap times: nothing to re-cut
+        elseif ~runSegment(s.selT)
+            drawEditor();
+        end
+        setDirty(true);
+        setEditorButtons();
+        edMsg.Text = sprintf('%s: %s.', verb, s.what);
     end
 
     % ---- 3.9 Run tools: Crop, Split, Add run --------------------------------
@@ -1822,6 +1882,7 @@ end
                     [rng, kept, n] = barCrop();
                     if kept < n, note = sprintf(' %d of %d valid laps kept.', kept, n); end
                 end
+                remember('Crop');
                 % keep cutting laps where they were cut: from the first one left
                 L = S.res.laps(S.res.laps(:, LAP.run) == r, :);  t0 = reshape(S.res.t(L(:, LAP.startIdx)), [], 1);
                 t0 = t0(t0 >= rng(1) & reshape(S.res.t(L(:, LAP.endIdx)), [], 1) <= rng(2));
@@ -1840,6 +1901,7 @@ end
                 if diff(rng) < 1 || any(R(:, 1) < tMid & R(:, 2) > tMid)
                     edMsg.Text = 'That stretch is inside an existing run.';  return;
                 end
+                remember('Add run');
                 S.seg.runs(end + 1, :) = rng;  S.seg.runName{end + 1, 1} = '';  S.seg.group{end + 1, 1} = '';
                 S.selGroup = '';
                 endTool('', false);
@@ -1848,6 +1910,7 @@ end
             case 'split'
                 P = toolPieces();  n = size(P, 1);
                 if n < 2, edMsg.Text = 'Nothing to split yet - place at least one split point.';  return; end
+                remember('Split');
                 nm = S.seg.runName{r};  g = S.seg.group{r};
                 isDefault = isempty(nm) || ~isempty(regexp(nm, '^Run \d+$', 'once'));
                 names = repmat({''}, n, 1);
@@ -1897,6 +1960,7 @@ end
             edMsg.Text = 'The two ends were less than 1 m apart - press Draw lap line to try again.';
             setEditorButtons();  return;
         end
+        remember('Lap line');
         S.seg.lapLine = xyToLatLon(L, S.res.posOrigin);
         commitEdit(false);
         edMsg.Text = sprintf('Lap line set (%.0f m long). Laps are now cut where the car crosses it.', norm(diff(L)));
@@ -1904,6 +1968,7 @@ end
     end
 
     function onClearLine()
+        if ~isempty(S.seg.lapLine), remember('Clear lap line'); end
         S.seg.lapLine = [];
         commitEdit(false);
         edMsg.Text = 'Lap line removed: laps are cut from the gyro heading.';
@@ -1969,6 +2034,12 @@ end
         clearLineBtn.Enable = hasPos && isempty(tool.kind) && ~isempty(S.seg.lapLine);
         if lineDraw.step > 0, lineBtn.Text = 'Cancel line'; else, lineBtn.Text = 'Draw lap line'; end
         if ~hasPos, lineBtn.Tooltip = 'Needs GNSS position (latitude/longitude, CAN ID 0xD1) in the log'; end
+        undoBtn.Enable = has && ~isempty(editHist.undo);
+        redoBtn.Enable = has && ~isempty(editHist.redo);
+        undoBtn.Tooltip = 'Undo the last edit to the runs, names, lap line or hand lap times (Ctrl+Z)';
+        redoBtn.Tooltip = 'Redo the edit just undone (Ctrl+Y)';
+        if ~isempty(editHist.undo), undoBtn.Tooltip = sprintf('Undo: %s (Ctrl+Z)', editHist.undo{end}.what); end
+        if ~isempty(editHist.redo), redoBtn.Tooltip = sprintf('Redo: %s (Ctrl+Y)', editHist.redo{end}.what); end
     end
 
     function zoomTimeline(xl)
@@ -2406,9 +2477,14 @@ end
     end
 
     function onKey(~, evt)
-        % Ctrl+S saves; Esc cancels the open tool or the lap line
-        if strcmp(evt.Key, 's') && any(strcmp(evt.Modifier, 'control'))
-            onSave();  return;
+        % Ctrl+S saves, Ctrl+Z undoes, Ctrl+Y redoes; Esc cancels the open
+        % tool or the lap line
+        if any(strcmp(evt.Modifier, 'control'))
+            switch evt.Key
+                case 's', onSave();  return;
+                case 'z', onUndo();  return;
+                case 'y', onRedo();  return;
+            end
         end
         if ~strcmp(evt.Key, 'escape'), return; end
         if ~isempty(tool.kind), endTool('Cancelled.'); end
