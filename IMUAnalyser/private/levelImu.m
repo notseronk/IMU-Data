@@ -11,7 +11,8 @@ if nnz(still) < 100
 end
 gMeas = mean(acc(still, :), 1);
 if norm(gMeas) < 2                          % logged in g (2025) rather than m/s^2
-    acc = acc * 9.81;  gMeas = gMeas * 9.81;
+    acc = acc * 9.81;
+    gMeas = gMeas * 9.81;
     notes{end + 1} = 'Accelerometer appears to be in g - converted to m/s^2';
 end
 up = gMeas / norm(gMeas);                    % specific force at rest points UP

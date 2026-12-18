@@ -15,11 +15,15 @@ if all(r == 0)
     notes = {'  IMU taken to be at the centre of gravity (IMU position settings all 0)'};
     return;
 end
-fwdAxis = cross(latAxis, up);  fwdAxis = fwdAxis / norm(fwdAxis);
+fwdAxis = cross(latAxis, up);
+fwdAxis = fwdAxis / norm(fwdAxis);
 Rsv = [fwdAxis; latAxis; up];           % sensor axes -> vehicle axes
 omega = deg2rad(movmean(gyro - gyroBias, nSmooth) * Rsv');   % rad/s, smoothed before differentiating
 alpha = zeros(size(omega));
-for k = 1:3, alpha(:, k) = gradient(omega(:, k), t); end    % rad/s^2
+% rad/s^2
+for k = 1:3
+    alpha(:, k) = gradient(omega(:, k), t);
+end
 rr = repmat(r, size(omega, 1), 1);
 lever = cross(alpha, rr, 2) + cross(omega, cross(omega, rr, 2), 2);   % m/s^2, vehicle axes
 acc = acc - lever * Rsv;                % back to sensor axes and subtract

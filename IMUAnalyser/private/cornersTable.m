@@ -3,11 +3,18 @@ function T = cornersTable(res, C)
 [~, CRN] = columnIndex();
 keys = unique(C(:, [CRN.run CRN.turn]), 'rows');
 n = size(keys, 1);
-Run = strings(n, 1);  Corner = strings(n, 1);  Laps = zeros(n, 1);
-Radius_m = zeros(n, 1);  Apex_kmh = zeros(n, 1);  Apex_g = zeros(n, 1);  PeakMed_g = zeros(n, 1);  PeakBest_g = zeros(n, 1);
+Run = strings(n, 1);
+Corner = strings(n, 1);
+Laps = zeros(n, 1);
+Radius_m = zeros(n, 1);
+Apex_kmh = zeros(n, 1);
+Apex_g = zeros(n, 1);
+PeakMed_g = zeros(n, 1);
+PeakBest_g = zeros(n, 1);
 for k = 1:n
     Cn = C(C(:, CRN.run) == keys(k, 1) & C(:, CRN.turn) == keys(k, 2), :);
-    Run(k) = res.runName{keys(k, 1)};  Corner(k) = sprintf('T%d', keys(k, 2));
+    Run(k) = res.runName{keys(k, 1)};
+    Corner(k) = sprintf('T%d', keys(k, 2));
     Laps(k) = size(Cn, 1);
     Radius_m(k)   = round(median(Cn(:, CRN.radius)), 2);
     Apex_kmh(k)   = round(median(Cn(:, CRN.apexKmh)), 1);

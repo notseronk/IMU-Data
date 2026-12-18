@@ -2,11 +2,14 @@ function [h, ok] = prepCacheHash(key)
 % Hash of the key, the log's size and modified date and the cache version.
 % Bump PREP_CACHE_VERSION whenever imuPrepare (or anything it calls)
 % changes its results.
-PREP_CACHE_VERSION = 2;          % 2: plain-MATLAB roll/pitch filter
-h = '';  ok = false;
+PREP_CACHE_VERSION = 3;          % 2: plain-MATLAB roll/pitch filter; 3: vertical g
+h = '';
+ok = false;
 fi = dir(key.file);
 if isempty(fi) || fi(1).isdir, return; end
-key.bytes = fi(1).bytes;  key.modified = fi(1).datenum;  key.version = PREP_CACHE_VERSION;
+key.bytes = fi(1).bytes;
+key.modified = fi(1).datenum;
+key.version = PREP_CACHE_VERSION;
 md = java.security.MessageDigest.getInstance('MD5');
 b = typecast(md.digest(unicode2native(jsonencode(key), 'UTF-8')), 'uint8');
 h = lower(reshape(dec2hex(b, 2)', 1, []));

@@ -7,9 +7,11 @@ step = max(1, round(fs / 10));
 samp = 1:step:numel(R);
 samp = samp(~isnan(R(samp)) & runSel(samp) > 0);
 env.sampIdx = samp;
-env.Rs = R(samp);  env.gS = abs(latG(samp));
+env.Rs = R(samp);
+env.gS = abs(latG(samp));
 bandEdges = logspace(log10(2), log10(P.rMax), 16);
-env.envR = [];  env.envG = [];
+env.envR = [];
+env.envG = [];
 for b = 1:numel(bandEdges) - 1
     inBand = env.Rs >= bandEdges(b) & env.Rs < bandEdges(b + 1);
     if nnz(inBand) >= 8
@@ -18,5 +20,7 @@ for b = 1:numel(bandEdges) - 1
     end
 end
 env.gCeiling = max(env.envG(env.envR >= 4 & env.envR <= 10));
-if isempty(env.gCeiling), env.gCeiling = max([env.envG, NaN]); end
+if isempty(env.gCeiling)
+    env.gCeiling = max([env.envG, NaN]);
+end
 end

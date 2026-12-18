@@ -6,7 +6,8 @@ if isfield(sig, 'utc') && ~isempty(sig.utc)
     clockOff = median(u(:, 1) * 3600 + u(:, 2) * 60 + u(:, 3) - sig.utc.t(:)) + P.utcOffsetH * 3600;
     clockOK = true;
 else
-    clockOff = 0;  clockOK = false;
+    clockOff = 0;
+    clockOK = false;
     notes{end + 1} = 'No GNSS UTC time: times shown are seconds from the start of the log';
 end
 end

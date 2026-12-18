@@ -10,13 +10,21 @@ function plotTrack(ax, res, r, lapNo, cKey)
 % lapNo = 0: the whole run instead. With GNSS position (most logs) both the
 % whole run and single laps are drawn by plotRunTrack; this dead-reckoned
 % version is only the fallback for a log without GNSS position.
-if nargin < 5, cKey = 'latAbs'; end
-if lapNo == 0 || ~isempty(res.posOrigin), plotRunTrack(ax, res, r, cKey, lapNo);  return; end
+if nargin < 5
+    cKey = 'latAbs';
+end
+if lapNo == 0 || ~isempty(res.posOrigin)
+    plotRunTrack(ax, res, r, cKey, lapNo);
+    return;
+end
 [LAP, CRN] = columnIndex();
 resetAx(ax);
 rows = find(res.laps(:, LAP.run) == r);
 kb = rows(res.laps(rows, LAP.num) == lapNo);          % row of the lap to draw
-if isempty(kb), title(ax, 'No lap'); return; end
+if isempty(kb)
+    title(ax, 'No lap');
+    return;
+end
 Lb = res.laps(kb, :);
 jb = Lb(LAP.startIdx):Lb(LAP.endIdx);
 [xb, yb] = deadReckon(res.t, res.v, res.yaw, jb);
@@ -46,20 +54,32 @@ addTips(hs, cLbl, cv, 'Lat g (g)', abs(res.latG(jb)), 'Long g (g)', res.lonG(jb)
 C = res.corners(res.corners(:, CRN.run) == r & res.corners(:, CRN.lap) == lapNo & res.corners(:, CRN.turn) > 0, :);
 for k = 1:size(C, 1)
     j = C(k, CRN.apexIdx) - Lb(LAP.startIdx) + 1;     % apex position within the lap
-    ha = plot(ax, xy(1, j), xy(2, j), 'k.', 'MarkerSize', 16);
+    ha = plot(ax, xy(1, j), xy(2, j), 'k.', 'MarkerSize', 16, 'Tag', 'turnMarker');
     addTips(ha, 'Corner', sprintf("T%d", C(k, CRN.turn)), 'Radius (m)', C(k, CRN.radius), 'Apex speed (km/h)', C(k, CRN.apexKmh), ...
         'Apex g (g)', C(k, CRN.apexG), 'Peak g (g)', C(k, CRN.peakG), 'Time', tStr(res, res.t(C(k, CRN.apexIdx))));
-    text(ax, xy(1, j) + 1.5, xy(2, j), sprintf('T%d\n%.1f m · %.0f km/h', C(k, CRN.turn), C(k, CRN.radius), C(k, CRN.apexKmh)), 'FontSize', 9);
+    text(ax, xy(1, j) + 1.5, xy(2, j), sprintf('T%d\n%.1f m · %.0f km/h', C(k, CRN.turn), C(k, CRN.radius), C(k, CRN.apexKmh)), 'FontSize', 9, 'Tag', 'turnMarker');
 end
 % 10 m scale bar
-xr = [min(xy(1, :)) max(xy(1, :))];  yr = [min(xy(2, :)) max(xy(2, :))];
+xr = [min(xy(1, :)) max(xy(1, :))];
+yr = [min(xy(2, :)) max(xy(2, :))];
 plot(ax, xr(1) + [0 10], (yr(1) - 4) * [1 1], 'k-', 'LineWidth', 2);
 text(ax, xr(1) + 11, yr(1) - 4, '10 m', 'FontSize', 9);
-axis(ax, 'equal');  axis(ax, 'off');
-colormap(ax, cMap);  clim(ax, cLim);
-cb = colorbar(ax, 'eastoutside');  cb.Label.String = cLbl;
-tag = '';  if lapNo == res.bestLap(r), tag = 'best lap, '; end
-if ~res.lapValid(kb), tag = [tag 'MIS-CUT, ']; end
-title(ax, sprintf('%s - lap %d (%s%.1f s, line closes to %.1f m). Labels: apex radius · speed', ...
-    res.runName{r}, lapNo, tag, Lb(LAP.time), res.lapClose(kb)), 'FontWeight', 'normal');
+axis(ax, 'equal');
+axis(ax, 'off');
+colormap(ax, cMap);
+clim(ax, cLim);
+cb = colorbar(ax, 'eastoutside');
+cb.Label.String = cLbl;
+tag = '';
+if lapNo == res.bestLap(r)
+    tag = 'best lap, ';
+end
+if ~res.lapValid(kb)
+    tag = [tag 'MIS-CUT, '];
+end
+top = sprintf('%s - lap %d (%s%.1f s, line closes to %.1f m)', ...
+    res.runName{r}, lapNo, tag, Lb(LAP.time), res.lapClose(kb));
+turnKey = '. Labels: apex radius · speed';
+setappdata(ax, 'turnTitles', {[top turnKey], top});     % with and without the turn markers (see showTurnMarkers)
+title(ax, [top turnKey], 'FontWeight', 'normal');
 end

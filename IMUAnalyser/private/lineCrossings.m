@@ -15,16 +15,21 @@ den = d(:, 1) * e(2) - d(:, 2) * e(1);        % 2D cross products
 s = (w(:, 1) * e(2) - w(:, 2) * e(1)) ./ den;
 u = (w(:, 1) .* d(:, 2) - w(:, 2) .* d(:, 1)) ./ den;
 hit = find(den ~= 0 & s >= 0 & s < 1 & u >= 0 & u <= 1);
-k = zeros(0, 1);  tc = zeros(0, 1);
+k = zeros(0, 1);
+tc = zeros(0, 1);
 if isempty(hit), return; end
 dirn = sign(den(hit));
-mainDir = sign(sum(dirn));  if mainDir == 0, mainDir = dirn(1); end
+mainDir = sign(sum(dirn));
+if mainDir == 0
+    mainDir = dirn(1);
+end
 hit = hit(dirn == mainDir);
 tHit = t(hit) + s(hit) .* (t(hit + 1) - t(hit));
 last = -Inf;
 for q = 1:numel(hit)
     if tHit(q) - last < minGap, continue; end
     last = tHit(q);
-    k(end + 1, 1) = hit(q) + (s(hit(q)) >= 0.5);  tc(end + 1, 1) = tHit(q); %#ok<AGROW>
+    k(end + 1, 1) = hit(q) + (s(hit(q)) >= 0.5); %#ok<AGROW>
+    tc(end + 1, 1) = tHit(q); %#ok<AGROW>
 end
 end

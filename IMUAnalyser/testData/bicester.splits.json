@@ -1,0 +1,121 @@
+{
+  "log": "2026_12_08_Bicester_Motion_Track_Day_Decoded.mf4",
+  "note": "Written by IMUAnalyser. Times are seconds on the logger clock; start/finish are for reading only. Delete this file to start again from one run per logged stretch.",
+  "runsSetByHand": true,
+  "runs": [
+    {
+      "start_s": 124.33500000000001,
+      "end_s": 162.48085,
+      "name": "Run 1",
+      "group": "Accel stint 1",
+      "start": "09:23:37",
+      "finish": "09:24:15"
+    },
+    {
+      "start_s": 179.89350000000002,
+      "end_s": 207.348,
+      "name": "Run 2",
+      "group": "Accel stint 1",
+      "start": "09:24:33",
+      "finish": "09:25:00"
+    },
+    {
+      "start_s": 610.29900000000009,
+      "end_s": 642.57415,
+      "name": "Run 3",
+      "group": "Accel Stint 2",
+      "start": "09:31:43",
+      "finish": "09:32:15"
+    },
+    {
+      "start_s": 642.58400000000006,
+      "end_s": 663.31720000000007,
+      "name": "Run 4",
+      "group": "Accel Stint 2",
+      "start": "09:32:15",
+      "finish": "09:32:36"
+    },
+    {
+      "start_s": 1132.79095,
+      "end_s": 1228.43575,
+      "name": "Run 5",
+      "group": "Accel Stint 3",
+      "start": "09:40:26",
+      "finish": "09:42:01"
+    },
+    {
+      "start_s": 1252.9496000000001,
+      "end_s": 1312.4388000000001,
+      "name": "Run 6",
+      "group": "Accel Stint 3",
+      "start": "09:42:26",
+      "finish": "09:43:25"
+    },
+    {
+      "start_s": 1654.16805,
+      "end_s": 1717.06795,
+      "name": "Run 7",
+      "group": "Accel Stint 4",
+      "start": "09:49:07",
+      "finish": "09:50:10"
+    },
+    {
+      "start_s": 1717.0777500000002,
+      "end_s": 1978.1816000000001,
+      "name": "Run 8",
+      "group": "Accel Stint 4",
+      "start": "09:50:10",
+      "finish": "09:54:31"
+    },
+    {
+      "start_s": 20039.2167,
+      "end_s": 20078.512700000003,
+      "name": "LH",
+      "group": "Skidpad 12psi",
+      "start": "14:55:32",
+      "finish": "14:56:11"
+    },
+    {
+      "start_s": 20086.37395,
+      "end_s": 20133.1212,
+      "name": "RH",
+      "group": "Skidpad 12psi",
+      "start": "14:56:19",
+      "finish": "14:57:06"
+    },
+    {
+      "start_s": 20963.76525,
+      "end_s": 21014.8632,
+      "name": "LH",
+      "group": "Skidpad 10psi",
+      "start": "15:10:57",
+      "finish": "15:11:48"
+    },
+    {
+      "start_s": 21039.307,
+      "end_s": 21094.06565,
+      "name": "RH",
+      "group": "Skidpad 10psi",
+      "start": "15:12:12",
+      "finish": "15:13:07"
+    },
+    {
+      "start_s": 21111.81855,
+      "end_s": 22476.282450000002,
+      "name": "Endurance Stint 1",
+      "group": "",
+      "start": "15:13:25",
+      "finish": "15:36:09"
+    },
+    {
+      "start_s": 23049.2959,
+      "end_s": 23792.4424,
+      "name": "Endurance Stint 2",
+      "group": "",
+      "start": "15:45:42",
+      "finish": "15:58:05"
+    }
+  ],
+  "lapLine": [],
+  "handLapTimes": []
+}

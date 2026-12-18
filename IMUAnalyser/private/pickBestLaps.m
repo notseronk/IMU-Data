@@ -6,8 +6,11 @@ bestLap = zeros(nRuns, 1);
 for r = 1:nRuns
     rows = find(laps(:, LAP.run) == r);
     if isempty(rows), continue; end
-    lapTimes = laps(rows, LAP.time);  lapTimes(~lapValid(rows)) = Inf;
-    if all(isinf(lapTimes)), lapTimes = laps(rows, LAP.time); end
+    lapTimes = laps(rows, LAP.time);
+    lapTimes(~lapValid(rows)) = Inf;
+    if all(isinf(lapTimes))
+        lapTimes = laps(rows, LAP.time);
+    end
     [~, b] = min(lapTimes);
     bestLap(r) = laps(rows(b), LAP.num);
 end

@@ -15,7 +15,9 @@ allMedian = median(lapDist(byLine));
 for r = unique(laps(byLine, LAP.run))'
     k = byLine & laps(:, LAP.run) == r;
     ref = allMedian;
-    if nnz(k) >= 3, ref = median(lapDist(k)); end
+    if nnz(k) >= 3
+        ref = median(lapDist(k));
+    end
     valid(k) = abs(lapDist(k) / ref - 1) <= P.lapLenPct / 100;
 end
 end

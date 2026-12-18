@@ -45,25 +45,34 @@ resize panels.
 
 | Tab | Shows |
 |---|---|
-| Track map | Any run, whole (GNSS position, default) or one of its laps (wheel speed + gyro heading). **Colour by** picks what the colour shows: lateral g (absolute or signed), long g, combined g, speed (analysis, GNSS, inverter), wheel slip (inverter − GNSS), corner radius, yaw rate, roll, pitch, lap number or time into run. Every apex dotted, named corners labelled (median radius · speed) |
+| Track map | Any run, whole (GNSS position, default) or one of its laps (wheel speed + gyro heading). **Colour by** picks what the colour shows: lateral g (absolute or signed), long g, combined g, vertical g, speed (analysis, GNSS, inverter), wheel slip (inverter − GNSS), corner radius, yaw rate, roll, pitch, throttle, brake, steering, lap number or time into run. Every apex dotted, named corners labelled (median radius · speed); untick **Turn markers** to hide both |
 | Lat g vs radius | Cornering samples + 95th-percentile grip envelope |
 | Apex speed | Speed at each corner's tightest point vs radius; hairpins highlighted |
 | g-g & roll | Braking vs cornering g; body roll vs lateral g (roll gradient). **Compare selected runs** (default) gives each selected run its own colour and 95th-percentile outline, with its brake / accel / lateral limits in the legend; **All selected runs combined** draws them as one cloud. Selecting groups in the tree compares each group as one item (e.g. Skidpad 12psi vs 10psi, each with its LH + RH runs together); selecting a single group compares its runs. The roll plot follows the same choice: each run gets its own colour and fitted roll gradient in the legend; a run that corners only one way (e.g. a skidpad) is fitted through the roll zero from the whole log and drawn dashed. **Outlines only** hides the dots on both plots |
 | Lap times | Per run; × = mis-cut lap; type hand times to compare |
-| Overview & runs | Speed over the whole session (GNSS, inverter or both: dropdown at the right of the tool bar; selected runs highlighted) + GNSS map, and the run tools. **Crop** / **Split** (one run) and **Add run** open a preview: drag the orange lines, click split points (right-click removes one) or split at stops longer than N s, or type times; nothing changes until **Apply** (Esc cancels). **Merge** / **Delete** act on the selection. **Keep original** makes a split run a group in the tree (merge the group to undo). Type a name to rename the selected run or group. **Draw lap line** on the map to cut laps at a start/finish line. Scroll on the timeline to zoom; when zoomed, drag the bar under it to move along the log (**Whole log** zooms out). Hover the timeline to see the car on the map; drag the map to move it, scroll to zoom, double-click to fit. A new log starts as one run per stretch the logger was recording (nothing is split at stops: use Split → "At stops longer than"); deleting `<log>.splits.json` goes back to that |
+| Overview & runs | Lap times or speed (GNSS, inverter or both) over the session (**Show** dropdown above the timeline; selected runs highlighted) + GNSS map, and the run tools. **Crop** / **Split** (one run) and **Add run** open a preview: drag the orange lines, click split points (right-click removes one) or split at stops longer than N s, or type times; nothing changes until **Apply** (Esc cancels). **Merge** / **Delete** act on the selection. **Undo** / **Redo** (Ctrl+Z / Ctrl+Y) step back and forward through edits to the runs, names, lap line and hand lap times (the last 50; not settings or plot tabs; opening another file clears them). **Keep original** makes a split run a group in the tree (merge the group to undo). Type a name to rename the selected run or group. **Draw lap line** on the map to cut laps at a start/finish line: it is for the selected runs, or every run if the whole session is selected, and each run keeps its own (so runs on different layouts can have different lines). **Clear lap line** removes it from the selected runs (or all). The map shows the lap lines of the runs on show. Scroll on the timeline to zoom, or use the upright sliders beside the timeline and the map (up = closer); when zoomed, drag the bar under it to move along the log (**Whole log**, above the timeline, zooms out). On the map the selected runs are coloured by speed (purple slow, yellow fast) with a green dot at the start and arrows for the direction; untick **Other runs** to hide the rest. Drag the grey bar between the timeline and the map to resize them. With **Lap times** chosen in that dropdown (the default), selected runs that have laps show as one bar per lap instead of the speed (height = lap time, orange = mis-cut, the x axis is still time) and the map shows one lap at a time, with the run's other laps faint behind it: point at a bar to see that lap. **Crop** then goes from lap to lap. On the speed view the map shows the 20 s inside the end moved last. **Trim to driving** and **Whole laps** place both ends for you. A cropped run keeps its lap cuts where they were (`lapStarts_s` in the splits file). On the speed view, **One lap at a time** (above the map, ticked by default) does the same for the selected runs' laps: point at a lap and the map shows just that lap, with a white band over it on the timeline; untick it to see the runs whole. Hover the timeline to see the car on the map; drag the map to move it, scroll to zoom, double-click to fit. A new log starts as one run per stretch the logger was recording (nothing is split at stops: use Split → "At stops longer than"); deleting `<log>.splits.json` goes back to that |
 | Corners | Every corner pass in the selected runs; filter by run, corner, radius, speed, g, or tick "Valid laps only" |
 | Log | Calibration and data-quality checks: **read this first** |
+| Plot tabs | Your own plots, as many as you like. Start one from the **+** tab, then choose the run and x axis (time, distance or any channel) and tick one or more channels for y. Two units share one plot with left and right y axes, or pick *A panel per unit* for stacked plots that zoom together (always used for three or more units). Lines against time/distance, dots otherwise, unless you set the style. Each plot keeps the run it was made with, whatever is selected in the tree, and it is saved with the log. *Runs selected in the tree now* overlays those runs and keeps them; *Follow the session tree* makes the plot change with the selection. **Lap** shows the whole run, all its laps overlaid, its best lap or any one lap; with several runs, all laps or the best lap of each. Time and distance count from the start of the run, or of the lap when laps are shown. Dashed lines = lap cuts (grey = mis-cut). Closing a plot tab discards it |
+
+**Choosing tabs.** *Overview & runs* and *Log* are always open. Open the rest from the
+**+** tab; close one with its ✕ (closed views keep their settings). The
+open tabs are remembered for the next start, and stored with the log by **Save** /
+**Save as…**; a log with none stored uses the tabs already open. **Export** saves the
+plots on the open tabs; the Excel file always has every table.
 
 Click any plot point for a data tip with its details (run, lap, time, g, speed…).
 
 ## How the data is processed
 1. **Read** only GNSS speed + UTC (0xD2/0xD3), accel (0xD4), gyro (0xD5), motor RPM
-   (0x1B0/0x1B1). Remove drop-outs and duplicate timestamps; interpolate everything
+   (0x1B0/0x1B1), plus, if logged, throttle, brake and steering (0x1B9; plots only, no
+   result uses them: 0-100 % pedals, steering in % of full lock, + = right). Remove drop-outs and duplicate timestamps; interpolate everything
    onto the 100 Hz accelerometer timebase. Auto-detect units (accel m/s² or g,
    GNSS speed mm/s or m/s; gyro must be °/s).
 2. **Clean GNSS speed:** samples > 4 m/s from a 4 s median are replaced; 0.5 s median filter.
 3. **Level the IMU:** while parked, the accelerometer reads gravity, which defines
-   "up"; the mean gyro reading is the bias. Yaw rate = gyro about "up". The lateral axis
+   "up"; the mean gyro reading is the bias. Vertical g is the reading along "up" as it is:
+   gravity included (1 g parked), no smoothing or roll/pitch correction, plots only. Yaw rate = gyro about "up". The lateral axis
    is fitted to speed × yaw rate, so any mounting orientation works.
 4. **Speed** = rear wheel speed (motor RPM ÷ 14 × wheel radius, radius calibrated
    against GNSS on straights). GNSS speed under-reads in tight hairpins.
@@ -78,14 +87,17 @@ Click any plot point for a data tip with its details (run, lap, time, g, speed�
    (a gap of more than 5 s = logger off), trimmed to where GNSS speed > 1 m/s;
    stretches where the car never moves are left out. Nothing is split at stops
    automatically: crop and split by hand in the Overview & runs tab.
-9. **Laps:** every 360° of integrated gyro heading, cut mid-hairpin. Each lap is
+9. **Laps:** every 360° of integrated gyro heading, cut mid-hairpin. A cropped run keeps the cut position it had before the crop. A **skidpad** run (at least 1.5 circles without a break, both left and right) is cut differently: every full circle is a lap and the driving in between is in none; "Cut by" in the Lap times table says left or right. This comes before the lap line, if there is one. The first and last circle of a set include some of the driving in and out, so they often don't close and are flagged as mis-cut: compare the valid ones. Each lap is
    redrawn from speed + heading; if it doesn't close within the larger of 5 m and 4 %
    of the lap length it's flagged *mis-cut*.
    With a **lap line** (needs GNSS position, 0xD1): a lap starts each time the car
    crosses the line in the run's main direction (crossing time interpolated between
    fixes; crossings < 8 s apart ignored). Draw it right across the track; the leg
    driven the other way is ignored. A lap is flagged *mis-cut* if it's more than 10 %
-   off the run's median lap length (missed crossing, pit lane, off).
+   off the run's median lap length (missed crossing, pit lane, off). Each run has its
+   own lap line (or none); a run that doesn't cross its line at least twice keeps its
+   gyro laps. Splits files and sessions saved before lap lines were per run give their
+   one line to every run.
 10. **Corners:** yaw > 12 °/s one way for ≥ 0.5 s reaching ≥ 0.3 g. Apex = smallest
     radius. Named T1… from the run's best valid lap, matched by distance round the lap.
     A run with no valid lap is named by place instead: passes turning the same way
@@ -104,7 +116,9 @@ All thresholds are editable in **Settings**; the defaults match the August repor
 | Laps closing on themselves | 171 of 185 within 5 m (typically 1–2 m) |
 | IMU mounting found from data (2025) | ≈19°, vs 18.6° measured in the August report |
 | 2025 combined MF4 | Identical to the source data; all 12.2 M undecoded frames kept |
-| Code | Code Analyzer clean; `IMUAnalyser.m` (window and callbacks) + `private/` (analysis, tables, plots, helpers: one function per file) |
+| Regression test | `runtests('IMUAnalyserTest')` from this folder (about a minute): opens the Bicester, dry and wet logs and checks runs, laps, corner passes, best lap, grip ceiling and roll gradient are unchanged. Run it after changing any calculation |
+| Smoke test | `tests/smokeTest` (2-4 minutes): clicks through every Overview & runs tool, Save, Save as and Export on a copy of the Bicester log and keeps everything written. Run it on two versions and `compareSmoke` says what changed; `help smokeTest` shows how |
+| Code | Code Analyzer clean; `IMUAnalyser.m` (window and callbacks, in numbered parts listed in its header) + `private/` (analysis, tables, plots, file reading and writing, helpers: one function per file) |
 
 ## Assumptions and limitations
 - Needs a **decoded** MF4, one file per session. Gyro in **°/s** (not checked).
@@ -117,3 +131,79 @@ All thresholds are editable in **Settings**; the defaults match the August repor
 - **Roll is indicative** (~1° zero uncertainty; inconsistent on 2025 data); pitch isn't reported.
 - **Not provided:** body slip (IMU-only estimate unreliable) or IMU + GNSS fusion
   (GNSS too inaccurate on these tests).
+
+## How the code fits together (for developers)
+Start with the header comment of `IMUAnalyser.m`: it lists the sections and the
+data flow. This section follows two things a user does through the code, then
+lists the rules that keep the app's state consistent. Line numbers change, so
+search for the function names.
+
+**The pieces.** `IMUAnalyser.m` builds the window (section 2) and holds every
+callback as a nested function (section 3, in numbered parts 3.1-3.19), so they all
+share its variables. Everything else is in `private/`, one function per file, with
+no UI code in the analysis. The analysis runs in two halves:
+- `imuPrepare` (slow, seconds to a minute): reads nothing itself; it takes the raw
+  signals and levels the IMU, works out speed, lateral g, radius and position.
+  Its output `S.prep` is the same for the same log, channel mapping and settings,
+  so it is cached (`prepCacheLoad` / `prepCacheSave`).
+- `imuSegment` (fast, well under a second): cuts `S.prep` into runs, laps and
+  corners for the runs in `S.seg`. It is re-run after every edit. The fields of
+  its output `S.res` are listed at the end of `imuSegment.m`.
+
+**Opening a log** (part 3.1, then 3.4):
+1. `loadFile(f)` opens an `mdfDatastore`, reads `<log>.splits.json` into `S.seg`
+   (`loadSplits`) and clears the screen (`resetForNewFile`).
+2. `detectGroups` finds which channel group holds each role in `ROLES` (by CAN ID)
+   and fills the Channel mapping table (cached too: reading every group is slow).
+3. If every required channel was found, `onAnalyse` runs: it reads the settings
+   into `P` (`getSettings`, checked by `settingsProblems`), then either loads
+   `S.prep` from the cache or reads each role with `readRole` into `sig` and calls
+   `imuPrepare(sig, P)`.
+4. `runSegment(selT)` calls `imuSegment(S.prep, S.seg, S.P)` to get `S.res`, copies
+   the runs as they came out back into `S.seg` (trimmed, in time order), picks the
+   selection, and calls `refreshAll`.
+5. `refreshAll` makes `S.view` (`makeView`: `S.res` cut down to the selected runs),
+   rebuilds the session tree, draws the Overview & runs tab (`drawEditor`) and marks
+   every other tab stale. A stale tab is drawn by `drawTab` only when it is opened
+   (`onTabChanged`), with the `plot*` and `*Table` functions in `private/`.
+
+**Crop -> Apply** (parts 3.9 and 3.13):
+1. The Crop button calls `startTool('crop')`: it fills the struct `tool` (which run,
+   the range `tool.rng`, the limits it can move in), zooms the timeline and shows
+   the crop row. Nothing in `S.seg` changes yet.
+2. Mouse events come in through the window's `onMouseDown/Move/Up` (part 3.19),
+   which pass timeline and map events to `editorDown`, `editorMove` and `editorUp`.
+   They move an end of `tool.rng` and redraw only the preview (`drawToolOverlay`,
+   `updateToolInfo`). Esc or Cancel calls `endTool`, which throws the preview away.
+3. Apply calls `applyTool`: it checks the range, then calls **`remember('Crop')`**
+   (keeps the old `S.seg` for Undo), changes `S.seg.runs` (and `S.seg.lapStarts`, so
+   laps stay cut where they were), closes the tool with `endTool('', false)` and
+   calls `commitEdit(true, rng)`.
+4. `commitEdit` sorts and renames the runs (`tidyRuns`), calls `runSegment` (step 4
+   above, which redraws everything) and marks the log unsaved (`setDirty(true)`).
+   Save (`onSave`) writes `S.seg` to `<log>.splits.json` with `writeSplitsFile`.
+
+Split, Add run, Merge, Delete, rename and the lap line all follow steps 3-4.
+
+**Shared state.** Each struct is created with every field commented: `S` at the end
+of section 1, the others at the end of section 2.
+- `S`: the log (`file`, `ds`), the analysis (`prep`, `res`, `P`), the user's edits
+  (`seg`: run times, names, groups, each run's lap line, lap starts; `handKey` / `handVal`: hand
+  lap times), the selection (`sel`, `selGroup`), the cut-down `view` and which tabs
+  are `stale`.
+- `tool`: the open run tool and its preview. `tlState` / `mapState`: what is drawn
+  on the Overview timeline and GNSS map. `lineDraw`: drawing the lap line.
+  `editHist`: the Undo and Redo lists.
+
+**Rules that keep it consistent.**
+- Only `S.seg` (and the hand times) are the user's edits. `S.res` and `S.view` are
+  always worked out from it: change `S.seg`, then call `commitEdit` (or
+  `runSegment`), never edit `S.res` directly. The one exception is `renameRun`,
+  which changes a name in both to avoid re-running the analysis.
+- Call `remember('<what>')` just before changing `S.seg` or the hand times, so Undo
+  works. Call it after the checks that can still cancel the edit.
+- After an edit, mark the log unsaved with `setDirty(true)` (`commitEdit` does).
+- A tool that is open when something else happens is closed first
+  (`if ~isempty(tool.kind), endTool(''); end`).
+- New thresholds go in `SETTINGS` (section 1) so they appear in the Settings
+  window and reach the analysis as `P.<key>`.

@@ -9,6 +9,8 @@ function res = imuAnalyse(sig, P, seg)
 % The app keeps the output of imuPrepare so editing runs or the lap line
 % only re-runs imuSegment. seg = runs set by hand and/or a lap line (see
 % imuSegment); leave it out for one run per logged stretch and gyro laps.
-if nargin < 3, seg = []; end
+if nargin < 3
+    seg = [];
+end
 res = imuSegment(imuPrepare(sig, P), seg, P);
 end
