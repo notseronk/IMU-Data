@@ -1,8 +1,10 @@
-function h = plotRunTimeline(ax, res, sel, src)
+function h = plotRunTimeline(ax, res, sel, src, note)
 % Run editor timeline: speed over the whole log, each run shaded (the
 % selected runs, sel, darker), ticks at the top for lap cuts (light = mis-cut).
 % src = 'gnss' (GNSS ground speed, default), 'inv' (inverter / rear wheel
 % speed) or 'both'. Without inverter data it shows GNSS speed.
+% note (optional): a line shown in orange above the title, e.g. why the
+% speed is shown when lap bars were asked for.
 % Nothing here takes clicks: the editor reads the mouse position itself.
 % Returns handles the editor moves while dragging: h.patch (one per run),
 % h.cursor (vertical line under the pointer), h.band (a new run being drawn),
@@ -65,6 +67,8 @@ nLine = nnz(res.laps(:, LAP.src) == 2);
 how = 'laps cut from the gyro heading';
 if nLine > 0, how = sprintf('%d laps cut at the lap line', nLine); end
 runHow = 'one per logged stretch';  if res.runsByHand, runHow = 'set by hand'; end
-title(ax, {sprintf('Session overview: %d runs (%s), %s', n, runHow, how),'Ticks = lap cuts (orange = mis-cut). Grey = logger off.'}, 'FontWeight', 'normal');
+ttl = {sprintf('Session overview: %d runs (%s), %s', n, runHow, how), 'Ticks = lap cuts (orange = mis-cut). Grey = logger off.'};
+if nargin >= 5 && ~isempty(note), ttl = [{['\color[rgb]{0.85,0.33,0.1}' note]}, ttl]; end
+title(ax, ttl, 'FontWeight', 'normal');
 setTimeTicks(ax, res);
 end

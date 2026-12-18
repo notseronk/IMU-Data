@@ -2015,7 +2015,7 @@ end
         if tlState.bars
             tlState.h = plotLapBars(axTl, S.res, S.sel);
         else
-            tlState.h = plotRunTimeline(axTl, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));
+            tlState.h = plotRunTimeline(axTl, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'), speedNote());
         end
         markTimelineLap(tlState.h, S.res, lapShown());
         lapChk.Enable = ~tlState.bars;                  % the bars always show one lap at a time
@@ -2036,6 +2036,14 @@ end
         % at a time" is ticked and no run tool is open (Crop and Add run
         % show their ends on the map instead)
         tf = tlState.bars || (lapChk.Value && isempty(tool.kind) && selHasLaps());
+    end
+
+    function note = speedNote()
+        % "Lap times" chosen, but the timeline shows the speed (the selected
+        % runs have no laps, the whole session is selected, or Add run is
+        % open): say why, above the timeline's title
+        note = '';
+        if strcmp(tlSpeed.Value, 'laps'), note = 'Lap bars need selected runs with laps: showing GNSS speed'; end
     end
 
     function tf = selHasLaps()
@@ -3034,7 +3042,7 @@ end
             if tlState.bars
                 hA = plotLapBars(axA, S.res, S.sel);  xlim(axA, axTl.XLim);  setLapTicks(axA, S.res, S.sel);
             else
-                hA = plotRunTimeline(axA, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));  xlim(axA, axTl.XLim);  setTimeTicks(axA, S.res);
+                hA = plotRunTimeline(axA, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'), speedNote());  xlim(axA, axTl.XLim);  setTimeTicks(axA, S.res);
             end
             q = lapShown();
             markTimelineLap(hA, S.res, q);
