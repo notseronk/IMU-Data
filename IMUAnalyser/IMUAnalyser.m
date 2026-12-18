@@ -2242,7 +2242,7 @@ end
     function showPendingLap()
         if ~isvalid(fig) || isempty(S.res) || ~tlState.bars || mapState.ver ~= S.resVer, return; end
         q = mapState.lapPending;  mapState.lapPending = 0;
-        if q == 0 || q ~= mapState.lap || isempty(mapState.h) || ~isvalid(mapState.h.hi), return; end     % moved on since
+        if q == 0 || q ~= mapState.lap || isempty(mapState.h) || isempty(mapState.h.hi) || ~isvalid(mapState.h.hi), return; end   % moved on since, or no map
         gnssLap(mapState.h, axMap, S.res, q, false);
     end
 
