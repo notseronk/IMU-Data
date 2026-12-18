@@ -2955,6 +2955,19 @@ end
         if isequal(folder, 0), return; end
         [~, base] = fileparts(S.file);
         base = regexprep(base, '[^\w\-\.]', '_');
+        % a new spreadsheet each time: writing into an old one would leave its
+        % extra rows and sheets behind
+        xl = fullfile(folder, sprintf('%s_results.xlsx', base));
+        if isfile(xl)
+            warnState = warning('off', 'MATLAB:DELETE:Permission');
+            delete(xl);
+            warning(warnState);
+            if isfile(xl)
+                uialert(fig, sprintf('%s is open in another program (Excel?). Close it and Export again.', ...
+                    [base '_results.xlsx']), 'Export', 'Icon', 'warning');
+                return;
+            end
+        end
         dlg = uiprogressdlg(fig, 'Title', 'Exporting', 'Indeterminate', 'on');
         drawAllTabs();                          % every plot shows the current selection
         cleanup = onCleanup(@() close(dlg));
@@ -2983,8 +2996,13 @@ end
         trackKey = {};
         if isOpen(tabTrack), drawTrack(); end   % put the on-screen track map back
 
-        xl = fullfile(folder, sprintf('%s_results.xlsx', base));
-        writeResultsXlsx(xl, S.view, cornerMask(), S.cValid, handFor(S.view));
+        try
+            writeResultsXlsx(xl, S.view, cornerMask(), S.cValid, handFor(S.view));
+        catch err
+            delete(cleanup);
+            uialert(fig, sprintf('The plots were saved, but not %s:\n%s', [base '_results.xlsx'], err.message), 'Export');
+            return;
+        end
         delete(cleanup);
         what = 'the whole session';
         if ~isempty(S.sel) && numel(S.sel) < numel(S.res.runName), what = sprintf('the %d selected runs', numel(S.sel)); end
