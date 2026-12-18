@@ -2984,9 +2984,11 @@ end
         for k = 1:size(plotsToSave, 1)
             exportgraphics(plotsToSave{k, 1}, fullfile(folder, sprintf('%s_%s.png', base, plotsToSave{k, 2})), 'Resolution', 200);
         end
-        % track maps: every run whole, plus its best lap if it has laps
+        % track maps: every run whole, plus its best lap if it has laps (a run
+        % named like an earlier one gets _1, _2... so neither overwrites the other)
+        runFiles = matlab.lang.makeUniqueStrings(regexprep(S.view.runName(:)', '[^\w\-]', '_'));
         for r = 1:numel(S.view.runName) * isOpen(tabTrack)
-            rn = regexprep(S.view.runName{r}, '[^\w\-]', '_');
+            rn = runFiles{r};
             plotTrack(axTrack, S.view, r, 0, colDrop.Value);  showTurnMarkers(axTrack, turnChk.Value);
             exportgraphics(axTrack, fullfile(folder, sprintf('%s_track_%s.png', base, rn)), 'Resolution', 200);
             if S.view.bestLap(r) > 0
