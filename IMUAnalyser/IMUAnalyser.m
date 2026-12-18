@@ -1278,7 +1278,7 @@ end
     end
 
     function onTreeSelect()
-        if ~isempty(tool.kind), endTool(''); end
+        if ~isempty(tool.kind), endTool('', false); end
         nodes = tree.SelectedNodes;
         runs = zeros(1, 0);  whole = isempty(nodes);
         for q = 1:numel(nodes)
@@ -1314,6 +1314,7 @@ end
         end
         if zoomTo, zoomToSelection(); end
         showSelected();
+        setHint();
         setEditorButtons();
         if tabs.SelectedTab == tabRuns
             drawnow;                                    % also lets a newer click in:
@@ -1409,7 +1410,7 @@ end
             S.seg.manual = true;
             tidyRuns();
         end
-        if runSegment(selT), setDirty(true); end
+        if runSegment(selT), setDirty(true); else, drawEditor(); end
         showTab(tabRuns);
     end
 
@@ -1601,13 +1602,18 @@ end
         setEditorButtons();
     end
 
-    function endTool(msg)
+    function endTool(msg, redraw)
+        % Close the open tool. redraw = false when the caller redraws the
+        % timeline and map itself straight after (Apply re-analyses, which
+        % redraws both; a new selection redraws what it changes)
         tool.kind = '';  tool.drag = 0;
         delete(tool.ov(isgraphics(tool.ov)));  tool.ov = gobjects(0);
         idleRow.Visible = 'on';  cropRow.Visible = 'off';  splitRow.Visible = 'off';
         edMsg.Text = msg;
-        if tlState.bars ~= barView(), redrawTimeline(); end
-        drawToolMap();
+        if nargin < 2 || redraw
+            if tlState.bars ~= barView(), redrawTimeline(); end
+            drawToolMap();
+        end
         setHint();
         setEditorButtons();
     end
@@ -1821,7 +1827,7 @@ end
                 old = S.seg.lapStarts >= R(r, 1) & S.seg.lapStarts <= R(r, 2);
                 if ~isempty(t0), S.seg.lapStarts = [S.seg.lapStarts(~old); t0(1)]; end
                 S.seg.runs(r, :) = rng;
-                endTool('');
+                endTool('', false);
                 commitEdit(true, rng);
                 edMsg.Text = ['Run cropped.' note];
             case 'add'
@@ -1835,7 +1841,7 @@ end
                 end
                 S.seg.runs(end + 1, :) = rng;  S.seg.runName{end + 1, 1} = '';  S.seg.group{end + 1, 1} = '';
                 S.selGroup = '';
-                endTool('');
+                endTool('', false);
                 commitEdit(true, rng);
                 if ~isempty(S.sel), edMsg.Text = 'Run added.'; end   % else runSegment said why it was dropped
             case 'split'
@@ -1857,7 +1863,7 @@ end
                 S.seg.runName = [S.seg.runName(1:r - 1); names; S.seg.runName(r + 1:end)];
                 S.seg.group = [S.seg.group(1:r - 1); repmat({g}, n, 1); S.seg.group(r + 1:end)];
                 if keepChk.Value, S.selGroup = g; else, S.selGroup = ''; end
-                endTool('');
+                endTool('', false);
                 commitEdit(true, R(r, :));
                 edMsg.Text = sprintf('%s split into %d runs.', nm, n);
         end
