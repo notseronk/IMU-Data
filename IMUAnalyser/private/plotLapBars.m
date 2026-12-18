@@ -4,7 +4,7 @@ function h = plotLapBars(ax, res, sel)
 % and zooming, cropping and splitting work as on plotRunTimeline. The height
 % stops at 1.6 x the selected runs' median lap; longer laps have their time
 % written on top. h.patch (one per run), h.cursor and h.now (the bar of the
-% lap on the map, see markLapBar) are what the editor changes later.
+% lap on the map, see markTimelineLap) are what the editor changes later.
 [LAP, ~] = columnIndex();
 resetAx(ax);
 x = @(k) reshape(tToX(res, res.t(k)), 1, []);
@@ -32,7 +32,7 @@ end
 xl = x([1 numel(res.t)]);
 plot(ax, xl, [m m], ':', 'Color', [0.7 0.7 0.7]);
 h.now = patch(ax, NaN(4, 1), NaN(4, 1), 'w', 'EdgeColor', 'k');
-h.band = [];
+h.band = [];  h.isBars = true;
 h.cursor = plot(ax, [NaN NaN], [0 yTop], '-', 'Color', [0.85 0.33 0.1]);
 set(ax.Children, 'HitTest', 'off', 'PickableParts', 'none');
 ylim(ax, [0 yTop]);  xlim(ax, xl);  grid(ax, 'on');  ax.XGrid = 'off';

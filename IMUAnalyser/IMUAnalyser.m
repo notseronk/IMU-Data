@@ -377,8 +377,13 @@ tlScroll = uislider(tlCell, 'Limits', [0 1], 'Value', 0, 'MajorTicks', [], 'Mino
 tlScroll.Layout.Row = 2;  tlScroll.Layout.Column = 1;
 edSplit = uipanel(edPlots, 'BackgroundColor', [0.55 0.55 0.55], 'BorderType', 'none');   % drag bar
 mapCell = uigridlayout(edPlots, [2 2]);  mapCell.RowHeight = {22, '1x'};  mapCell.ColumnWidth = {'1x', 24};  mapCell.ColumnSpacing = 2;  mapCell.Padding = [0 0 0 0];  mapCell.RowSpacing = 2;
-othersChk = uicheckbox(mapCell, 'Text', 'Other runs', 'Value', true, 'ValueChangedFcn', @(~, ~) showOthers(), ...
+mapBar = uigridlayout(mapCell, [1 2]);  mapBar.Padding = [0 0 0 0];  mapBar.ColumnWidth = {'fit', 'fit'};  mapBar.ColumnSpacing = 14;
+mapBar.Layout.Row = 1;  mapBar.Layout.Column = 1;
+othersChk = uicheckbox(mapBar, 'Text', 'Other runs', 'Value', true, 'ValueChangedFcn', @(~, ~) showOthers(), ...
     'Tooltip', 'Show the rest of the driving in grey behind the selected runs');
+lapChk = uicheckbox(mapBar, 'Text', 'One lap at a time', 'Value', true, 'ValueChangedFcn', @(~, ~) onLapChk(), ...
+    'Tooltip', ['Speed view: the map shows only the lap under the pointer (white band on the timeline). ', ...
+    'Untick to see the selected runs whole. The lap bars view always shows one lap at a time.']);
 axMap = uiaxes(mapCell);  axMap.Layout.Row = 2;  axMap.Layout.Column = 1;
 addlistener(axMap, 'SizeChanged', @(~, ~) mapResized());      % keep the map filling its space
 mapZoomer = uislider(mapCell, 'Orientation', 'vertical', 'Limits', [-3 5], 'Value', 0, 'MajorTicks', [], 'MinorTicks', [], ...
@@ -518,7 +523,7 @@ mapState = struct( ...
     'fits',       0, ...                  %   refits since then (see mapResized)
     'sliding',    false, ...              % its zoom slider is being dragged
     'picks',      0, ...                  % counts clicks in the tree: only the latest one draws the map (applySelection)
-    'lap',        0, ...                  % lap shown when the timeline has lap bars (row of S.res.laps),
+    'lap',        0, ...                  % lap shown while the map follows laps (row of S.res.laps; see lapsOnMap),
     'lapVer',     -1, ...                 %   and the S.resVer it belongs to
     'lapPending', 0, ...                  % lap to show once the pointer pauses (see showLapSoon),
     'lapTimer',   []);                    %   and the timer that waits for that
@@ -1839,7 +1844,11 @@ end
             otherwise
                 t = ['Select runs in the tree or click them on the timeline (Shift-click for several)  ·  scroll to zoom  ·  ', ...
                     'hover to see the car on the map  ·  map: drag to move, scroll to zoom, double-click to fit'];
-                if tlState.bars, t = 'Point at a bar to see that lap on the map  ·  scroll to zoom  ·  map: drag to move, scroll to zoom, double-click to fit'; end
+                if tlState.bars
+                    t = 'Point at a bar to see that lap on the map  ·  scroll to zoom  ·  map: drag to move, scroll to zoom, double-click to fit';
+                elseif lapsOnMap()
+                    t = 'Point at a lap to see it on the map (white band)  ·  scroll to zoom  ·  map: drag to move, scroll to zoom, double-click to fit';
+                end
         end
         edHint.Text = t;
     end
@@ -2005,10 +2014,11 @@ end
         tlState.bars = barView();
         if tlState.bars
             tlState.h = plotLapBars(axTl, S.res, S.sel);
-            markLapBar(tlState.h, S.res, lapShown());
         else
             tlState.h = plotRunTimeline(axTl, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));
         end
+        markTimelineLap(tlState.h, S.res, lapShown());
+        lapChk.Enable = ~tlState.bars;                  % the bars always show one lap at a time
         zoomTimeline(tlState.xl);
         tool.ov = gobjects(0);
         drawToolOverlay();
@@ -2017,8 +2027,27 @@ end
     function tf = barView()
         % Should the timeline show lap bars? If chosen in the dropdown and a
         % selected run has laps (Add run works on parked time, which hasn't)
-        tf = strcmp(tlSpeed.Value, 'laps') && ~strcmp(tool.kind, 'add') && ~isempty(S.sel) && ...
-            any(ismember(S.res.laps(:, LAP.run), S.sel));
+        tf = strcmp(tlSpeed.Value, 'laps') && ~strcmp(tool.kind, 'add') && selHasLaps();
+    end
+
+    function tf = lapsOnMap()
+        % Does the map show one lap at a time, the one pointed at on the
+        % timeline? Always on the lap bars; on the speed view when "One lap
+        % at a time" is ticked and no run tool is open (Crop and Add run
+        % show their ends on the map instead)
+        tf = tlState.bars || (lapChk.Value && isempty(tool.kind) && selHasLaps());
+    end
+
+    function tf = selHasLaps()
+        tf = ~isempty(S.sel) && any(ismember(S.res.laps(:, LAP.run), S.sel));
+    end
+
+    function onLapChk()
+        % "One lap at a time" ticked or not: only the map, the lap band and
+        % the hint change (the timeline itself stays as it is)
+        if isempty(S.res), return; end
+        drawToolMap();
+        setHint();
     end
 
     function setEditorButtons()
@@ -2130,8 +2159,8 @@ end
         end
         if lap > 0
             gnssLap(mapState.h, axMap, S.res, lap);
-            markLapBar(tlState.h, S.res, lap);
         end
+        markTimelineLap(tlState.h, S.res, lap);         % 0: no lap marked
         restMarker();
         showOthers();
         % the app pans/zooms the map itself (see mapPan / onScroll), so the
@@ -2161,9 +2190,10 @@ end
         if isempty(mapState.h) || isempty(mapState.h.grey) || ~isvalid(mapState.h.grey), return; end
         nothing = isempty(S.sel) && isempty(tool.kind);
         oneEnd = any(strcmp(tool.kind, {'crop', 'add'}));        % 20 s on its own would have no track round it
-        mapState.h.grey.Visible = ~tlState.bars && (othersChk.Value || nothing || oneEnd);
-        mapState.h.same.Visible = tlState.bars && othersChk.Value;
-        if tlState.bars, othersChk.Text = 'Other laps'; else, othersChk.Text = 'Other runs'; end
+        oneLap = lapsOnMap();
+        mapState.h.grey.Visible = ~oneLap && (othersChk.Value || nothing || oneEnd);
+        mapState.h.same.Visible = oneLap && othersChk.Value;
+        if oneLap, othersChk.Text = 'Other laps'; else, othersChk.Text = 'Other runs'; end
     end
 
     function showOnMap(tt)
@@ -2272,11 +2302,11 @@ end
     end
 
     function q = lapShown()
-        % Lap on the map while the timeline shows lap bars (row of
-        % S.res.laps; 0 = not in that view): the last one pointed at, or to
+        % Lap on the map while it shows one lap at a time (row of
+        % S.res.laps; 0 = not, see lapsOnMap): the last one pointed at, or to
         % begin with the best valid lap of the selected runs
         q = 0;
-        if ~tlState.bars, return; end
+        if ~lapsOnMap(), return; end
         L = S.res.laps;
         if mapState.lapVer == S.resVer && mapState.lap > 0 && ismember(L(mapState.lap, LAP.run), S.sel), q = mapState.lap;  return; end
         k = find(ismember(L(:, LAP.run), S.sel));
@@ -2293,7 +2323,7 @@ end
         sameRun = L(q, LAP.run) == L(lapShown(), LAP.run);
         mapState.lap = q;  mapState.lapVer = S.resVer;
         if sameRun && ~mapState.stale && mapState.ver == S.resVer      % only the lap changes: much quicker
-            markLapBar(tlState.h, S.res, q);
+            markTimelineLap(tlState.h, S.res, q);
             showLapSoon(q);
         else
             drawToolMap();
@@ -2311,7 +2341,7 @@ end
     end
 
     function showPendingLap()
-        if ~isvalid(fig) || isempty(S.res) || ~tlState.bars || mapState.ver ~= S.resVer, return; end
+        if ~isvalid(fig) || isempty(S.res) || ~lapsOnMap() || mapState.ver ~= S.resVer, return; end
         q = mapState.lapPending;  mapState.lapPending = 0;
         if q == 0 || q ~= mapState.lap || isempty(mapState.h) || isempty(mapState.h.hi) || ~isvalid(mapState.h.hi), return; end   % moved on since, or no map
         gnssLap(mapState.h, axMap, S.res, q, false);
@@ -2431,7 +2461,7 @@ end
             end
         end
         if onTl || tool.drag > 0
-            if tlState.bars && tool.drag == 0, followLap(t); end
+            if tool.drag == 0 && lapsOnMap(), followLap(t); end
             tlState.h.cursor.XData = [x x];
             showOnMap(t);
             if tool.drag > 0 || nearHandle(t) > 0, fig.Pointer = 'left'; else, fig.Pointer = 'arrow'; end
@@ -3003,12 +3033,12 @@ end
             axA = nexttile(tl, [1 3]);  axB = nexttile(tl, [1 2]);
             if tlState.bars
                 hA = plotLapBars(axA, S.res, S.sel);  xlim(axA, axTl.XLim);  setLapTicks(axA, S.res, S.sel);
-                markLapBar(hA, S.res, lapShown());
-                gnssLap(plotGnssMap(axB, S.res, []), axB, S.res, lapShown());
             else
-                plotRunTimeline(axA, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));  xlim(axA, axTl.XLim);  setTimeTicks(axA, S.res);
-                plotGnssMap(axB, S.res, S.sel);
+                hA = plotRunTimeline(axA, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));  xlim(axA, axTl.XLim);  setTimeTicks(axA, S.res);
             end
+            q = lapShown();
+            markTimelineLap(hA, S.res, q);
+            if q > 0, gnssLap(plotGnssMap(axB, S.res, []), axB, S.res, q); else, plotGnssMap(axB, S.res, S.sel); end
         elseif sel == tabTrack
             r = runDrop.Value;
             if ~isnumeric(r) || r == 0, return; end

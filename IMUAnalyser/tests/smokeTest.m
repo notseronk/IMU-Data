@@ -110,6 +110,7 @@ step('clear lap line', @() press('Clear lap line'));
 step('timeline zoom slider', @() tc.drag(tlZoom, 0, 0.6));
 step('map zoom slider', @() tc.drag(mapZoom, 0, 1.5));
 step('drag the map', @() tc.drag(axMap, at(axMap, 0.5, 0.5), at(axMap, 0.6, 0.6)));
+step('point at laps (speed)', @pointAtSpeedLaps);
 step('point at lap bars', @pointAtLapBars);
 step('crop on lap bars, Esc', @cropThenEsc);
 step('screenshots', @screenshots);
@@ -166,6 +167,16 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
     function drawLapLine()
         pick([]);  press('Draw lap line');
         tc.press(axMap, at(axMap, 0.45, 0.5));  tc.press(axMap, at(axMap, 0.55, 0.5));
+    end
+    function pointAtSpeedLaps()
+        tlSpeed.Value = 'gnss';  tlSpeed.ValueChangedFcn(tlSpeed, []);
+        pick(2);
+        tc.hover(axTl, at(axTl, 0.5, 0.5));  pause(0.5);      % the map waits for the pointer to pause
+        oneLap = findall(fig, 'Type', 'uicheckbox', 'Text', 'One lap at a time');
+        if ~isempty(oneLap)                                  % (not in versions before it existed)
+            oneLap.Value = false;  oneLap.ValueChangedFcn(oneLap, []);
+            oneLap.Value = true;   oneLap.ValueChangedFcn(oneLap, []);
+        end
     end
     function pointAtLapBars()
         tlSpeed.Value = 'laps';  tlSpeed.ValueChangedFcn(tlSpeed, []);

@@ -5,7 +5,8 @@ function h = plotRunTimeline(ax, res, sel, src)
 % speed) or 'both'. Without inverter data it shows GNSS speed.
 % Nothing here takes clicks: the editor reads the mouse position itself.
 % Returns handles the editor moves while dragging: h.patch (one per run),
-% h.cursor (vertical line under the pointer), h.band (a new run being drawn).
+% h.cursor (vertical line under the pointer), h.band (a new run being drawn),
+% h.now (white band over the lap shown on the map, see markTimelineLap).
 [LAP, ~] = columnIndex();
 resetAx(ax);
 if nargin < 4, src = 'gnss'; end
@@ -51,6 +52,7 @@ for valid = [true false]
     col = [0.2 0.2 0.2];  if ~valid, col = [0.85 0.33 0.1]; end
     plot(ax, reshape([xc(:)'; xc(:)'; NaN(1, numel(xc))], [], 1), yc(:), '-', 'Color', col);
 end
+h.now = patch(ax, NaN(4, 1), NaN(4, 1), 'w', 'FaceAlpha', 0.55, 'EdgeColor', 'k');  h.isBars = false;
 h.band = patch(ax, NaN(1, 4), [0 0 yTop yTop], [0.85 0.33 0.1], 'FaceAlpha', 0.25, 'EdgeColor', [0.85 0.33 0.1]);
 h.cursor = plot(ax, [NaN NaN], [0 yTop], '-', 'Color', [0.85 0.33 0.1]);
 set(ax.Children, 'HitTest', 'off', 'PickableParts', 'none');
