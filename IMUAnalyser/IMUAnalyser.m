@@ -283,12 +283,12 @@ lapTable = uitable(lapGrid, 'RowName', {}, 'CellEditCallback', @onHandEdit);
 % Overview & runs: preview of the selected runs, and the run tools.
 %   [ tools: Crop Split Add Merge Delete [Keep original] | Undo Redo | Lap line ... ]
 %   [ tool panel: changes with the tool (name / crop range / split points) ]
-%   [ preview: speed vs time  |  GNSS map                                 ]
+%   [ preview: speed vs time  |  GNSS map  (each with a row of options above) ]
 %   [ hint for the current tool                                           ]
 % A tool (Crop, Split, Add run) only previews until you press Apply.
 g = uigridlayout(tabRuns, [4 1]);  g.RowHeight = {30, 30, '1x', 20};  g.RowSpacing = 4;
-edBar = uigridlayout(g, [1 15]);  edBar.Padding = [0 0 0 0];  edBar.ColumnSpacing = 6;
-edBar.ColumnWidth = {60, 60, 70, 60, 60, 110, 12, 55, 55, 12, 95, 95, 80, 130, '1x'};
+edBar = uigridlayout(g, [1 13]);  edBar.Padding = [0 0 0 0];  edBar.ColumnSpacing = 6;
+edBar.ColumnWidth = {60, 60, 70, 60, 60, 110, 12, 55, 55, 12, 95, 95, '1x'};
 cropBtn = uibutton(edBar, 'Text', 'Crop', 'ButtonPushedFcn', @(~, ~) startTool('crop'), ...
     'Tooltip', 'Trim the selected run: drag its start/end on the preview or type them, then Apply');
 splitBtn = uibutton(edBar, 'Text', 'Split', 'ButtonPushedFcn', @(~, ~) startTool('split'), ...
@@ -312,12 +312,6 @@ lineBtn = uibutton(edBar, 'Text', 'Draw lap line', 'ButtonPushedFcn', @(~, ~) on
     'Click two points on the map, one each side of the track. Laps are then cut where the car crosses the line.');
 clearLineBtn = uibutton(edBar, 'Text', 'Clear lap line', 'ButtonPushedFcn', @(~, ~) onClearLine(), ...
     'Tooltip', 'Remove the lap line and cut laps from the gyro heading again');
-uibutton(edBar, 'Text', 'Whole log', 'ButtonPushedFcn', @(~, ~) zoomTimeline([]));
-tlSpeed = uidropdown(edBar, 'Items', {'Lap times', 'GNSS speed', 'Inverter speed', 'Both speeds'}, ...
-    'ItemsData', {'laps', 'gnss', 'inv', 'both'}, 'Value', 'laps', 'ValueChangedFcn', @(~, ~) onTimelineView(), ...
-    'Tooltip', ['Lap times: one bar per lap of the selected runs, one lap at a time on the map ', ...
-    '(runs without laps show GNSS speed). Or the speed: GNSS ground speed, or inverter (rear wheel) speed. ', ...
-    'Wheel speed reads high under wheelspin and low under locking.']);
 edMsg = uilabel(edBar, 'Text', '', 'FontColor', [0.2 0.45 0.2]);
 
 % tool panel: three versions in the same place, one visible at a time
@@ -364,8 +358,19 @@ cropRow.Visible = 'off';  splitRow.Visible = 'off';
 edPlots = uigridlayout(g, [1 3]);  edPlots.Padding = [0 0 0 0];  edPlots.ColumnSpacing = 2;
 setMapShare(getpref('IMUAnalyser', 'mapShare', 0.5));     % the map's part of the width, as last dragged
 % timeline with a scroll bar under it (moves along the log when zoomed in)
-tlCell = uigridlayout(edPlots, [2 2]);  tlCell.RowHeight = {'1x', 24};  tlCell.ColumnWidth = {'1x', 24};  tlCell.ColumnSpacing = 2;  tlCell.Padding = [0 0 0 0];  tlCell.RowSpacing = 2;
+% (above it: what it shows, and Whole log; like the check boxes above the map)
+tlCell = uigridlayout(edPlots, [3 2]);  tlCell.RowHeight = {22, '1x', 24};  tlCell.ColumnWidth = {'1x', 24};  tlCell.ColumnSpacing = 2;  tlCell.Padding = [0 0 0 0];  tlCell.RowSpacing = 2;
+tlBar = uigridlayout(tlCell, [1 3]);  tlBar.Padding = [0 0 0 0];  tlBar.ColumnWidth = {'fit', 130, 'fit'};  tlBar.ColumnSpacing = 6;
+tlBar.Layout.Row = 1;  tlBar.Layout.Column = 1;
+uilabel(tlBar, 'Text', 'Show');
+tlSpeed = uidropdown(tlBar, 'Items', {'Lap times', 'GNSS speed', 'Inverter speed', 'Both speeds'}, ...
+    'ItemsData', {'laps', 'gnss', 'inv', 'both'}, 'Value', 'laps', 'ValueChangedFcn', @(~, ~) onTimelineView(), ...
+    'Tooltip', ['Lap times: one bar per lap of the selected runs, one lap at a time on the map ', ...
+    '(runs without laps show GNSS speed). Or the speed: GNSS ground speed, or inverter (rear wheel) speed. ', ...
+    'Wheel speed reads high under wheelspin and low under locking.']);
+uibutton(tlBar, 'Text', 'Whole log', 'ButtonPushedFcn', @(~, ~) zoomTimeline([]), 'Tooltip', 'Zoom the timeline out to the whole log');
 axTl = uiaxes(tlCell);
+axTl.Layout.Row = 2;  axTl.Layout.Column = 1;
 % vertical zoom sliders: up = closer. Both are on a log scale, so each bit of
 % travel zooms by the same factor (see tlZoomed, mapZoomed)
 tlZoom = uislider(tlCell, 'Orientation', 'vertical', 'Limits', [0 1], 'Value', 0, 'MajorTicks', [], 'MinorTicks', [], ...
@@ -374,7 +379,8 @@ tlZoom = uislider(tlCell, 'Orientation', 'vertical', 'Limits', [0 1], 'Value', 0
 tlScroll = uislider(tlCell, 'Limits', [0 1], 'Value', 0, 'MajorTicks', [], 'MinorTicks', [], 'Enable', 'off', ...
     'ValueChangingFcn', @(~, evt) onTlScroll(evt.Value), 'ValueChangedFcn', @(src, ~) onTlScroll(src.Value), ...
     'Tooltip', 'Drag to move along the log when the timeline is zoomed in (scroll on the plot to zoom)');
-tlScroll.Layout.Row = 2;  tlScroll.Layout.Column = 1;
+tlScroll.Layout.Row = 3;  tlScroll.Layout.Column = 1;
+tlZoom.Layout.Row = 2;  tlZoom.Layout.Column = 2;
 edSplit = uipanel(edPlots, 'BackgroundColor', [0.55 0.55 0.55], 'BorderType', 'none');   % drag bar
 mapCell = uigridlayout(edPlots, [2 2]);  mapCell.RowHeight = {22, '1x'};  mapCell.ColumnWidth = {'1x', 24};  mapCell.ColumnSpacing = 2;  mapCell.Padding = [0 0 0 0];  mapCell.RowSpacing = 2;
 mapBar = uigridlayout(mapCell, [1 2]);  mapBar.Padding = [0 0 0 0];  mapBar.ColumnWidth = {'fit', 'fit'};  mapBar.ColumnSpacing = 14;
