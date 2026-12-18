@@ -128,3 +128,79 @@ All thresholds are editable in **Settings**; the defaults match the August repor
 - **Roll is indicative** (~1° zero uncertainty; inconsistent on 2025 data); pitch isn't reported.
 - **Not provided:** body slip (IMU-only estimate unreliable) or IMU + GNSS fusion
   (GNSS too inaccurate on these tests).
+
+## How the code fits together (for developers)
+Start with the header comment of `IMUAnalyser.m`: it lists the sections and the
+data flow. This section follows two things a user does through the code, then
+lists the rules that keep the app's state consistent. Line numbers change, so
+search for the function names.
+
+**The pieces.** `IMUAnalyser.m` builds the window (section 2) and holds every
+callback as a nested function (section 3, in numbered parts 3.1-3.19), so they all
+share its variables. Everything else is in `private/`, one function per file, with
+no UI code in the analysis. The analysis runs in two halves:
+- `imuPrepare` (slow, seconds to a minute): reads nothing itself; it takes the raw
+  signals and levels the IMU, works out speed, lateral g, radius and position.
+  Its output `S.prep` is the same for the same log, channel mapping and settings,
+  so it is cached (`prepCacheLoad` / `prepCacheSave`).
+- `imuSegment` (fast, well under a second): cuts `S.prep` into runs, laps and
+  corners for the runs in `S.seg`. It is re-run after every edit. The fields of
+  its output `S.res` are listed at the end of `imuSegment.m`.
+
+**Opening a log** (part 3.1, then 3.4):
+1. `loadFile(f)` opens an `mdfDatastore`, reads `<log>.splits.json` into `S.seg`
+   (`loadSplits`) and clears the screen (`resetForNewFile`).
+2. `detectGroups` finds which channel group holds each role in `ROLES` (by CAN ID)
+   and fills the Channel mapping table (cached too: reading every group is slow).
+3. If every required channel was found, `onAnalyse` runs: it reads the settings
+   into `P` (`getSettings`, checked by `settingsProblems`), then either loads
+   `S.prep` from the cache or reads each role with `readRole` into `sig` and calls
+   `imuPrepare(sig, P)`.
+4. `runSegment(selT)` calls `imuSegment(S.prep, S.seg, S.P)` to get `S.res`, copies
+   the runs as they came out back into `S.seg` (trimmed, in time order), picks the
+   selection, and calls `refreshAll`.
+5. `refreshAll` makes `S.view` (`makeView`: `S.res` cut down to the selected runs),
+   rebuilds the session tree, draws the Overview & runs tab (`drawEditor`) and marks
+   every other tab stale. A stale tab is drawn by `drawTab` only when it is opened
+   (`onTabChanged`), with the `plot*` and `*Table` functions in `private/`.
+
+**Crop -> Apply** (parts 3.9 and 3.13):
+1. The Crop button calls `startTool('crop')`: it fills the struct `tool` (which run,
+   the range `tool.rng`, the limits it can move in), zooms the timeline and shows
+   the crop row. Nothing in `S.seg` changes yet.
+2. Mouse events come in through the window's `onMouseDown/Move/Up` (part 3.19),
+   which pass timeline and map events to `editorDown`, `editorMove` and `editorUp`.
+   They move an end of `tool.rng` and redraw only the preview (`drawToolOverlay`,
+   `updateToolInfo`). Esc or Cancel calls `endTool`, which throws the preview away.
+3. Apply calls `applyTool`: it checks the range, then calls **`remember('Crop')`**
+   (keeps the old `S.seg` for Undo), changes `S.seg.runs` (and `S.seg.lapStarts`, so
+   laps stay cut where they were), closes the tool with `endTool('', false)` and
+   calls `commitEdit(true, rng)`.
+4. `commitEdit` sorts and renames the runs (`tidyRuns`), calls `runSegment` (step 4
+   above, which redraws everything) and marks the log unsaved (`setDirty(true)`).
+   Save (`onSave`) writes `S.seg` to `<log>.splits.json` with `writeSplitsFile`.
+
+Split, Add run, Merge, Delete, rename and the lap line all follow steps 3-4.
+
+**Shared state.** Each struct is created with every field commented: `S` at the end
+of section 1, the others at the end of section 2.
+- `S`: the log (`file`, `ds`), the analysis (`prep`, `res`, `P`), the user's edits
+  (`seg`: run times, names, groups, lap line, lap starts; `handKey` / `handVal`: hand
+  lap times), the selection (`sel`, `selGroup`), the cut-down `view` and which tabs
+  are `stale`.
+- `tool`: the open run tool and its preview. `tlState` / `mapState`: what is drawn
+  on the Overview timeline and GNSS map. `lineDraw`: drawing the lap line.
+  `editHist`: the Undo and Redo lists.
+
+**Rules that keep it consistent.**
+- Only `S.seg` (and the hand times) are the user's edits. `S.res` and `S.view` are
+  always worked out from it: change `S.seg`, then call `commitEdit` (or
+  `runSegment`), never edit `S.res` directly. The one exception is `renameRun`,
+  which changes a name in both to avoid re-running the analysis.
+- Call `remember('<what>')` just before changing `S.seg` or the hand times, so Undo
+  works. Call it after the checks that can still cancel the edit.
+- After an edit, mark the log unsaved with `setDirty(true)` (`commitEdit` does).
+- A tool that is open when something else happens is closed first
+  (`if ~isempty(tool.kind), endTool(''); end`).
+- New thresholds go in `SETTINGS` (section 1) so they appear in the Settings
+  window and reach the analysis as `P.<key>`.
