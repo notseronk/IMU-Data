@@ -163,6 +163,7 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         fig.WindowKeyPressFcn(fig, struct('Key', 'escape', 'Modifier', {{}}));
     end
     function screenshots()
+        tc.hover(fig, [5 5]);  drawnow;        % pointer off the timeline: no pointer line in the pictures
         tg = findall(fig, 'Type', 'uitabgroup');
         [~, k] = max(arrayfun(@(g) numel(g.Children), tg));  tg = tg(k);      % the main tabs
         for tb = tg.Children'
