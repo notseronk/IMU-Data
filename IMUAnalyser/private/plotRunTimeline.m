@@ -68,7 +68,11 @@ how = 'laps cut from the gyro heading';
 if nLine > 0, how = sprintf('%d laps cut at the lap line', nLine); end
 runHow = 'one per logged stretch';  if res.runsByHand, runHow = 'set by hand'; end
 ttl = {sprintf('Session overview: %d runs (%s), %s', n, runHow, how), 'Ticks = lap cuts (orange = mis-cut). Grey = logger off.'};
-if nargin >= 5 && ~isempty(note), ttl = [{['\color[rgb]{0.85,0.33,0.1}' note]}, ttl]; end
-title(ax, ttl, 'FontWeight', 'normal');
+if nargin >= 5 && ~isempty(note)
+    th = title(ax, note, ttl, 'FontWeight', 'normal');      % the note as the title, the usual lines under it
+    th.Color = [0.85 0.33 0.1];
+else
+    title(ax, ttl, 'FontWeight', 'normal');
+end
 setTimeTicks(ax, res);
 end
