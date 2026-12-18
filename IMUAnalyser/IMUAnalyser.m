@@ -474,13 +474,46 @@ fillColumns(setTable, {'30x', '10x', '6x'});
 % ---- draggable dividers -------------------------------------------------
 % drag.active: 0 = not dragging, 1 = main divider, 2 = lap-times divider, 3 = map divider
 drag = struct('active', 0, 'x0', 0, 'w0', 0, 'total', 1, 'dx', 0, 'gx', 0, 'ghost', []);   % ghost: the line that follows the mouse
-% Overview & runs preview state. tool / run / rng / lim / pts / drag: the
-% open run tool (see startTool). ov: its preview graphics. lineStep: 0 = not
-% drawing a lap line, 1/2 = waiting for its first/second point on the map.
-ed = struct('h', [], 'mapH', [], 'mapVer', -1, 'xl', [], 'tool', '', 'run', 0, 'rng', [0 0], 'lim', [0 0], ...
-    'pts', zeros(1, 0), 'drag', 0, 'ov', gobjects(0), 'lineStep', 0, 'linePt', [], 'tmp', [], ...
-    'end', 1, 'bars', false, 'lap', 0, 'lapVer', -1, 'mapRaw', [], 'mapFit', [], 'mapStale', false, 'picks', 0, 'mapBox', zeros(1, 2), 'mapFits', 0, 'sliding', false, 'mapView', [], 'pan', [], 'lapPending', 0);   % end: the end (1 start, 2 end) moved last; bars: the timeline shows lap bars; lap: the lap on the map then (row of S.res.laps), lapVer: the S.resVer it belongs to; mapRaw: limits of what the map should show; mapFit: the same widened to fill the space; sliding: a zoom slider is being dragged   % mapView: [xmin xmax ymin ymax] the map was panned/zoomed to ([] = fit)
-lapTimer = [];                % puts the lap pointed at on the map once the pointer pauses (see showLapSoon)
+% ---- Overview & runs tab state ------------------------------------------
+% tool: the open run tool (Crop, Split, Add run; see startTool). It only
+% previews until Apply.
+tool = struct( ...
+    'kind', '', ...                       % '' (no tool open) | 'crop' | 'split' | 'add'
+    'run',  0, ...                        % run being edited (row of S.seg.runs; 0 for Add run)
+    'rng',  [0 0], ...                    % [start end] (s) of the crop or new run; for Split, the run's own times
+    'lim',  [0 0], ...                    % how far rng may reach (the neighbouring runs)
+    'pts',  zeros(1, 0), ...              % split points placed by hand (s)
+    'drag', 0, ...                        % being dragged: 0 nothing, 1/2 start/end of rng, or split point k
+    'end',  1, ...                        % end moved last (1 start, 2 end): the map shows that one
+    'ov',   gobjects(0));                 % its preview graphics on the timeline
+% tlState: the timeline (speed, or lap bars, against time)
+tlState = struct( ...
+    'h',       [], ...                    % its graphics (from plotRunTimeline / plotLapBars)
+    'xl',      [], ...                    % x range shown ([] = the whole log)
+    'bars',    false, ...                 % true = lap bars, false = speed
+    'sliding', false);                    % its zoom slider is being dragged
+% mapState: the GNSS map beside it
+mapState = struct( ...
+    'h',          [], ...                 % its graphics (from plotGnssMap)
+    'ver',        -1, ...                 % S.resVer it was drawn for (if older, it is redrawn in full)
+    'stale',      false, ...              % redraw it when the tab is next shown
+    'raw',        [], ...                 % [xmin xmax ymin ymax] it should show
+    'fit',        [], ...                 % the same, widened to fill its space (both axes same scale)
+    'view',       [], ...                 % where the user panned/zoomed to ([] = fit)
+    'pan',        [], ...                 % a drag that moves it, while it lasts (see mapPan)
+    'box',        zeros(1, 2), ...        % size of its space when last refitted, and the
+    'fits',       0, ...                  %   refits since then (see mapResized)
+    'sliding',    false, ...              % its zoom slider is being dragged
+    'picks',      0, ...                  % counts clicks in the tree: only the latest one draws the map (applySelection)
+    'lap',        0, ...                  % lap shown when the timeline has lap bars (row of S.res.laps),
+    'lapVer',     -1, ...                 %   and the S.resVer it belongs to
+    'lapPending', 0, ...                  % lap to show once the pointer pauses (see showLapSoon),
+    'lapTimer',   []);                    %   and the timer that waits for that
+% lineDraw: drawing the lap line (two clicks on the map)
+lineDraw = struct( ...
+    'step',  0, ...                       % 0 = not drawing, 1/2 = waiting for the first/second end
+    'pt',    [], ...                      % the first end [x y] (m)
+    'marks', []);                         % the + drawn at the first end
 trackKey = {};                % what the track map shows: {results version, selection, run, lap, run name}
 fig.WindowButtonDownFcn   = @onMouseDown;
 fig.WindowButtonMotionFcn = @onMouseMove;
@@ -588,8 +621,8 @@ end
     end
 
     function resetForNewFile()
-        if ~isempty(ed.tool), endTool(''); end
-        S.sel = zeros(1, 0);  S.selGroup = '';  S.view = [];  ed.xl = [];  ed.lineStep = 0;  ed.mapView = [];
+        if ~isempty(tool.kind), endTool(''); end
+        S.sel = zeros(1, 0);  S.selGroup = '';  S.view = [];  tlState.xl = [];  lineDraw.step = 0;  mapState.view = [];
         S.handKey = zeros(1, 0);  S.handVal = zeros(1, 0);
         for k = 1:numel(plotTabs)
             plotTabs(k).cfg.runs = zeros(0, 2);  plotTabs(k).view = [];
@@ -602,7 +635,7 @@ end
     function clearScreen()
         % Take the previous log off every tab, so that nothing of it is left
         % under the new file's name if the new one can't be analysed
-        S.stale = [];  ed.h = [];  ed.mapH = [];  ed.mapRaw = [];  ed.mapFit = [];  ed.mapStale = false;
+        S.stale = [];  tlState.h = [];  mapState.h = [];  mapState.raw = [];  mapState.fit = [];  mapState.stale = false;
         set([exportBtn popBtn saveBtn saveAsBtn], 'Enable', 'off');
         statusLbl.Text = 'Not analysed yet.';
         showSelected();  setEditorButtons();
@@ -661,7 +694,7 @@ end
             prepCacheSave(cacheKey, S.prep);
         end
         useSavedHandTimes();
-        if ~isempty(ed.tool), endTool(''); end
+        if ~isempty(tool.kind), endTool(''); end
         dlg.Message = 'Drawing plots...';  dlg.Value = 0.95;
         if ~runSegment(selIntervals()), return; end
         fileLoaded();
@@ -929,7 +962,7 @@ end
 
     function onClose()
         if ~okToDiscard(), return; end
-        if ~isempty(lapTimer) && isvalid(lapTimer), stop(lapTimer);  delete(lapTimer); end
+        if ~isempty(mapState.lapTimer) && isvalid(mapState.lapTimer), stop(mapState.lapTimer);  delete(mapState.lapTimer); end
         for q = 1:size(VIEWS, 1), delete(VIEWS{q, 2}); end    % closed ones aren't in the window
         delete([fig setFig]);
     end
@@ -954,7 +987,7 @@ end
 
     function onSaveAs()
         if isempty(S.res), return; end
-        if ~isempty(ed.tool), endTool(''); end
+        if ~isempty(tool.kind), endTool(''); end
         if ~isempty(S.session), [p, base] = fileparts(S.session); else, [p, base] = fileparts(S.file); end
         types = {'*.imusession', 'Session - opens in seconds, exactly as left (*.imusession)'; ...
                  '*.mf4', 'Cropped MF4, analyser channels only - small, quick to write (*.mf4)'; ...
@@ -991,7 +1024,7 @@ end
             'mf4', S.file, 'prep', S.prep, 'seg', seg, 'P', S.P, 'settingsTable', {setTable.Data}, ...
             'speedSource', speedDrop.Value, 'attitude', attDrop.Value, 'mapping', {mapTable.Data}, ...
             'groupList', {S.groupList}, 'splitNote', S.splitNote, 'selT', selIntervals(), 'selGroup', S.selGroup, ...
-            'timeline', ed.xl, 'mapView', ed.mapView, 'openTabs', {openTabs()});
+            'timeline', tlState.xl, 'mapView', mapState.view, 'openTabs', {openTabs()});
         try
             save(out, 'session', '-mat', '-v7');
             ok = true;
@@ -1027,7 +1060,7 @@ end
         end
         speedDrop.Value = X.speedSource;  attDrop.Value = X.attitude;
         resetForNewFile();
-        S.selGroup = X.selGroup;  ed.mapView = X.mapView;
+        S.selGroup = X.selGroup;  mapState.view = X.mapView;
         if isfield(X, 'openTabs'), restoreTabs(X.openTabs); elseif isfield(X, 'plotTabs'), restoreTabs(X.plotTabs); end
         fileEdit.Value = f;
         useSavedHandTimes();
@@ -1205,7 +1238,7 @@ end
         tb = tabs.SelectedTab;
         drawTabBar();
         if tb == tabNew, return; end
-        if tb == tabRuns && ed.mapStale, drawToolMap(); end
+        if tb == tabRuns && mapState.stale, drawToolMap(); end
         if ~isempty(S.view) && any(S.stale == tb), drawTab(tb); end
     end
 
@@ -1260,7 +1293,7 @@ end
     function drawAllTabs()
         % Before exporting: make sure every open plot shows the current
         % selection (and the Corners filters, which the Excel file uses)
-        if ed.mapStale, drawToolMap(); end
+        if mapState.stale, drawToolMap(); end
         for tb = S.stale
             if isOpen(tb) || tb == tabCorners, drawTab(tb); end
         end
@@ -1394,7 +1427,7 @@ end
     end
 
     function onTreeSelect()
-        if ~isempty(ed.tool), endTool(''); end
+        if ~isempty(tool.kind), endTool(''); end
         nodes = tree.SelectedNodes;
         runs = zeros(1, 0);  whole = isempty(nodes);
         for q = 1:numel(nodes)
@@ -1418,14 +1451,14 @@ end
         % map follows; on another tab the map (hidden) waits until it is seen.
         if isempty(S.res), return; end
         S.view = makeView();
-        S.stale = allViews();  ed.mapStale = true;
-        ed.picks = ed.picks + 1;  pick = ed.picks;
-        if ed.bars || barView()
+        S.stale = allViews();  mapState.stale = true;
+        mapState.picks = mapState.picks + 1;  pick = mapState.picks;
+        if tlState.bars || barView()
             redrawTimeline();                           % the bars depend on what is selected
-        elseif ~isempty(ed.h)
-            for q = 1:numel(ed.h.patch)
+        elseif ~isempty(tlState.h)
+            for q = 1:numel(tlState.h.patch)
                 on = ismember(q, S.sel);
-                set(ed.h.patch(q), 'FaceAlpha', 0.12 + 0.22 * on, 'LineWidth', 0.5 + 1.5 * on);
+                set(tlState.h.patch(q), 'FaceAlpha', 0.12 + 0.22 * on, 'LineWidth', 0.5 + 1.5 * on);
             end
         end
         if zoomTo, zoomToSelection(); end
@@ -1433,7 +1466,7 @@ end
         setEditorButtons();
         if tabs.SelectedTab == tabRuns
             drawnow;                                    % also lets a newer click in:
-            if ~isvalid(fig) || pick ~= ed.picks, return; end      % that one draws the map
+            if ~isvalid(fig) || pick ~= mapState.picks, return; end      % that one draws the map
         end
         onTabChanged();
     end
@@ -1516,9 +1549,9 @@ end
 
     % ---- 3.8 Run edits: rename, delete, merge -------------------------------
     % Every edit changes S.seg (run times, names, groups, lap line), then
-    % commitEdit re-runs the fast half of the analysis, redraws, and saves
-    % S.seg next to the log. selT = time ranges whose runs should be
-    % selected afterwards (empty = whole session).
+    % commitEdit re-runs the fast half of the analysis, redraws, and marks
+    % the edit as unsaved (Save writes it). selT = time ranges whose runs
+    % should be selected afterwards (empty = whole session).
     function commitEdit(runsChanged, selT)
         if nargin < 2, selT = selIntervals(); end
         if runsChanged
@@ -1651,14 +1684,12 @@ end
 
     % ---- 3.9 Run tools: Crop, Split, Add run --------------------------------
     % Like Tire Manager's Edit Data tools: pick a tool, adjust it on the
-    % preview (or type values), and nothing changes until Apply.
-    %   ed.tool  '' | 'crop' | 'split' | 'add'     ed.run  run being edited
-    %   ed.rng   [start end] (crop / add; for split, the run's own times)
-    %   ed.lim   how far crop / add may reach (the neighbouring runs)
-    %   ed.pts   split points placed by hand       ed.drag what is being dragged
+    % preview (or type values), and nothing changes until Apply. The open
+    % tool's state is in the struct "tool" (its fields are described where
+    % it is created, at the end of section 2).
     function startTool(kind)
-        if isempty(S.res) || ~isempty(ed.tool), return; end
-        if ed.lineStep > 0, onLineButton(); end
+        if isempty(S.res) || ~isempty(tool.kind), return; end
+        if lineDraw.step > 0, onLineButton(); end
         res = S.res;  R = S.seg.runs;  tEnds = res.t([1 end])';
         if any(strcmp(kind, {'crop', 'split'}))
             if ~isscalar(S.sel)
@@ -1668,19 +1699,19 @@ end
         else
             r = 0;
         end
-        ed.tool = kind;  ed.run = r;  ed.pts = zeros(1, 0);  ed.drag = 0;
+        tool.kind = kind;  tool.run = r;  tool.pts = zeros(1, 0);  tool.drag = 0;
         switch kind
             case 'crop'
-                ed.rng = R(r, :);
+                tool.rng = R(r, :);
                 lo = tEnds(1);  if r > 1, lo = R(r - 1, 2); end
                 hi = tEnds(2);  if r < size(R, 1), hi = R(r + 1, 1); end
-                ed.lim = [lo hi];
+                tool.lim = [lo hi];
                 pad = max(60, 0.25 * diff(R(r, :)));
                 if barView(), pad = 0.03 * diff(R(r, :)); end      % ends go between bars: room for them matters more
                 zoomTimeline(tToX(res, R(r, :) + [-pad pad]));
                 cropTitle.Text = sprintf('Crop %s', res.runName{r});  cropTitle.Tooltip = cropTitle.Text;
             case 'split'
-                ed.rng = R(r, :);  ed.lim = R(r, :);
+                tool.rng = R(r, :);  tool.lim = R(r, :);
                 zoomTimeline(tToX(res, R(r, :) + [-1 1] * 0.05 * diff(R(r, :))));
                 splitTitle.Text = sprintf('Split %s', res.runName{r});
             case 'add'
@@ -1694,15 +1725,15 @@ end
                 lo = max([tEnds(1); R(R(:, 2) <= c, 2)]);
                 hi = min([tEnds(2); R(R(:, 1) >= c, 1)]);
                 if hi - lo < 2
-                    ed.tool = '';
+                    tool.kind = '';
                     edMsg.Text = 'No parked time here to make a run from - scroll the timeline to a gap between runs.';  return;
                 end
-                ed.lim = [lo hi];
+                tool.lim = [lo hi];
                 v = xToT(res, axTl.XLim);
-                ed.rng = [max(lo, v(1)), min(hi, v(2))];
-                if diff(ed.rng) < 2, ed.rng = [lo hi]; end     % the gap is off screen: use all of it
-                ed.rng = ed.rng + [0.1 -0.1] * diff(ed.rng);
-                zoomTimeline(tToX(res, [min(lo, ed.rng(1)), max(hi, ed.rng(2))] + [-0.15 0.15] * (hi - lo)));
+                tool.rng = [max(lo, v(1)), min(hi, v(2))];
+                if diff(tool.rng) < 2, tool.rng = [lo hi]; end     % the gap is off screen: use all of it
+                tool.rng = tool.rng + [0.1 -0.1] * diff(tool.rng);
+                zoomTimeline(tToX(res, [min(lo, tool.rng(1)), max(hi, tool.rng(2))] + [-0.15 0.15] * (hi - lo)));
                 cropTitle.Text = 'Add a run';
         end
         idleRow.Visible = 'off';
@@ -1710,9 +1741,9 @@ end
         cropRow.Visible = twoEnds;
         lapEndsBtn.Enable = strcmp(kind, 'crop');
         if twoEnds
-            ed.end = 1;  ed.mapView = [];
+            tool.end = 1;  mapState.view = [];
         end
-        if ed.bars ~= barView(), redrawTimeline(); end      % Add run needs the speed: parked time has no laps
+        if tlState.bars ~= barView(), redrawTimeline(); end      % Add run needs the speed: parked time has no laps
         splitRow.Visible = strcmp(kind, 'split');
         edMsg.Text = '';
         refreshTool();
@@ -1720,11 +1751,11 @@ end
     end
 
     function endTool(msg)
-        ed.tool = '';  ed.drag = 0;
-        delete(ed.ov(isgraphics(ed.ov)));  ed.ov = gobjects(0);
+        tool.kind = '';  tool.drag = 0;
+        delete(tool.ov(isgraphics(tool.ov)));  tool.ov = gobjects(0);
         idleRow.Visible = 'on';  cropRow.Visible = 'off';  splitRow.Visible = 'off';
         edMsg.Text = msg;
-        if ed.bars ~= barView(), redrawTimeline(); end
+        if tlState.bars ~= barView(), redrawTimeline(); end
         drawToolMap();
         setHint();
         setEditorButtons();
@@ -1740,24 +1771,24 @@ end
 
     function setEnd(k)
         % Remember which end was moved last: the map shows that one
-        if k ~= ed.end, ed.mapView = []; end             % fit the map to the other end
-        ed.end = k;
+        if k ~= tool.end, mapState.view = []; end             % fit the map to the other end
+        tool.end = k;
     end
 
     function onAutoEnds(how)
         % Trim to driving / Whole laps: move both ends in, to check and Apply
         if strcmp(how, 'laps')
-            [rng, kept, n] = wholeLapEnds(S.res, S.prep, S.P, S.seg, ed.rng);
+            [rng, kept, n] = wholeLapEnds(S.res, S.prep, S.P, S.seg, tool.rng);
             if n == 0, cropInfo.Text = 'No valid lap inside the range.';  return; end
             msg = sprintf('Keeps all %d valid laps.', n);
             if kept < n, msg = sprintf('Keeps %d of %d valid laps.', kept, n); end
         else
-            rng = drivingEnds(S.res, ed.rng);
-            cut = [rng(1) - ed.rng(1), ed.rng(2) - rng(2)];
+            rng = drivingEnds(S.res, tool.rng);
+            cut = [rng(1) - tool.rng(1), tool.rng(2) - rng(2)];
             msg = sprintf('%.1f s off the start, %.1f s off the end.', cut);
             if ~any(cut > 0), msg = 'Nothing to trim: driving at both ends.'; end
         end
-        ed.rng = rng;
+        tool.rng = rng;
         zoomTimeline(tToX(S.res, rng + [-0.1 0.1] * diff(rng)));
         refreshTool();
         cropInfo.Text = msg;                             % until an end is moved
@@ -1765,36 +1796,36 @@ end
 
     function onToolField(k, val)
         % A start / end time typed into the Crop or Add run fields
-        if isempty(ed.tool), return; end
+        if isempty(tool.kind), return; end
         t = parseClock(S.res, val);
         if isnan(t)
             fmt = 'HH:MM:SS (time of day)';  if ~S.res.clockOK, fmt = 'seconds from the start of the log'; end
             uialert(fig, sprintf('Could not read "%s" as a time. Type it as %s.', char(string(val)), fmt), 'Not a time');
             updateToolInfo();  return;
         end
-        ed.rng(k) = t;
+        tool.rng(k) = t;
         clampRange();  setEnd(k);
         refreshTool();
     end
 
     function clampRange()
-        ed.rng = sort(min(max(ed.rng, ed.lim(1)), ed.lim(2)));
+        tool.rng = sort(min(max(tool.rng, tool.lim(1)), tool.lim(2)));
     end
 
     function onSplitHow()
-        if strcmp(ed.tool, 'split'), refreshTool(); end
+        if strcmp(tool.kind, 'split'), refreshTool(); end
     end
 
     function P = toolPieces()
         % [start end] of each run the Split tool would make
         if strcmp(splitHow.Value, 'click')
-            pts = ed.pts(ed.pts > ed.rng(1) & ed.pts < ed.rng(2));     % only points inside the run
-            e = [ed.rng(1), sort(pts), ed.rng(2)];
+            pts = tool.pts(tool.pts > tool.rng(1) & tool.pts < tool.rng(2));     % only points inside the run
+            e = [tool.rng(1), sort(pts), tool.rng(2)];
             P = [e(1:end - 1)', e(2:end)'];
         else
             % the moving stretches between stops longer than the time given
             res = S.res;
-            ii = (res.runStart(ed.run):res.runEnd(ed.run))';
+            ii = (res.runStart(tool.run):res.runEnd(tool.run))';
             mv = ii(res.vG(ii) > 1);
             if isempty(mv), P = zeros(0, 2);  return; end
             gaps = find(diff(res.t(mv)) > splitGap.Value);
@@ -1806,42 +1837,42 @@ end
     function drawToolOverlay()
         % The tool's preview on the timeline: orange band and ends for crop /
         % add, coloured pieces and split lines for split
-        delete(ed.ov(isgraphics(ed.ov)));  ed.ov = gobjects(0);
-        if isempty(ed.tool) || isempty(S.res), return; end
+        delete(tool.ov(isgraphics(tool.ov)));  tool.ov = gobjects(0);
+        if isempty(tool.kind) || isempty(S.res), return; end
         yl = axTl.YLim;  res = S.res;  c = [0.85 0.33 0.1];
-        if any(strcmp(ed.tool, {'crop', 'add'}))
-            x = tToX(res, ed.rng);
-            if ed.bars                                  % fade the laps that go, rather than tint the ones that stay
-                ed.ov(1) = patch(axTl, bandX(), repmat(yl([1 1 2 2])', 1, 2), axTl.Color, 'FaceAlpha', 0.7, 'EdgeColor', 'none');
+        if any(strcmp(tool.kind, {'crop', 'add'}))
+            x = tToX(res, tool.rng);
+            if tlState.bars                                  % fade the laps that go, rather than tint the ones that stay
+                tool.ov(1) = patch(axTl, bandX(), repmat(yl([1 1 2 2])', 1, 2), axTl.Color, 'FaceAlpha', 0.7, 'EdgeColor', 'none');
             else
-                ed.ov(1) = patch(axTl, bandX(), yl([1 1 2 2]), c, 'FaceAlpha', 0.22, 'EdgeColor', 'none');
+                tool.ov(1) = patch(axTl, bandX(), yl([1 1 2 2]), c, 'FaceAlpha', 0.22, 'EdgeColor', 'none');
             end
-            ed.ov(2) = plot(axTl, x([1 1]), yl, '-', 'Color', c, 'LineWidth', 2.5);
-            ed.ov(3) = plot(axTl, x([2 2]), yl, '-', 'Color', c, 'LineWidth', 2.5);
+            tool.ov(2) = plot(axTl, x([1 1]), yl, '-', 'Color', c, 'LineWidth', 2.5);
+            tool.ov(3) = plot(axTl, x([2 2]), yl, '-', 'Color', c, 'LineWidth', 2.5);
         else
             P = toolPieces();  cols = [0.2 0.6 0.3; 0.55 0.3 0.7];
             for q = 1:size(P, 1)
                 x = tToX(res, P(q, :));
-                ed.ov(end + 1) = patch(axTl, x([1 2 2 1]), yl([1 1 2 2]), cols(mod(q - 1, 2) + 1, :), ...
+                tool.ov(end + 1) = patch(axTl, x([1 2 2 1]), yl([1 1 2 2]), cols(mod(q - 1, 2) + 1, :), ...
                     'FaceAlpha', 0.3, 'EdgeColor', 'none');
-                ed.ov(end + 1) = text(axTl, mean(x), yl(2) * 0.6, char('a' + q - 1), 'HorizontalAlignment', 'center', ...
+                tool.ov(end + 1) = text(axTl, mean(x), yl(2) * 0.6, char('a' + q - 1), 'HorizontalAlignment', 'center', ...
                     'FontWeight', 'bold', 'FontSize', 13, 'Clipping', 'on');
             end
             if strcmp(splitHow.Value, 'click')
-                for p = ed.pts
-                    ed.ov(end + 1) = plot(axTl, tToX(res, [p p]), yl, '-', 'Color', c, 'LineWidth', 2.5);
+                for p = tool.pts
+                    tool.ov(end + 1) = plot(axTl, tToX(res, [p p]), yl, '-', 'Color', c, 'LineWidth', 2.5);
                 end
             end
         end
-        set(ed.ov, 'HitTest', 'off', 'PickableParts', 'none');
+        set(tool.ov, 'HitTest', 'off', 'PickableParts', 'none');
     end
 
     function X = bandX()
         % x of the crop / add shading: the range itself, or on the lap bars
         % the parts of the run either side of it
-        x = tToX(S.res, ed.rng);
-        if ed.bars
-            e = tToX(S.res, S.seg.runs(ed.run, :));
+        x = tToX(S.res, tool.rng);
+        if tlState.bars
+            e = tToX(S.res, S.seg.runs(tool.run, :));
             X = [min(e(1), x(1)), x(2); x(1), max(e(2), x(2))];  X = X([1 2 2 1], :);
         else
             X = x([1 2 2 1]);
@@ -1849,17 +1880,17 @@ end
     end
 
     function updateToolInfo()
-        if isempty(ed.tool), return; end
+        if isempty(tool.kind), return; end
         res = S.res;
-        if any(strcmp(ed.tool, {'crop', 'add'}))
-            cropStart.Value = char(clockStr(res, ed.rng(1)));
-            cropEnd.Value = char(clockStr(res, ed.rng(2)));
-            if ed.bars
-                [t0, ~, nums] = lapsInside(res, ed.rng);
+        if any(strcmp(tool.kind, {'crop', 'add'}))
+            cropStart.Value = char(clockStr(res, tool.rng(1)));
+            cropEnd.Value = char(clockStr(res, tool.rng(2)));
+            if tlState.bars
+                [t0, ~, nums] = lapsInside(res, tool.rng);
                 cropInfo.Text = 'No whole lap inside';
-                if ~isempty(nums), cropInfo.Text = sprintf('Laps %d to %d (%d valid), %s', min(nums), max(nums), numel(t0), durStr(diff(ed.rng))); end
+                if ~isempty(nums), cropInfo.Text = sprintf('Laps %d to %d (%d valid), %s', min(nums), max(nums), numel(t0), durStr(diff(tool.rng))); end
             else
-                cropInfo.Text = sprintf('%s long, %.2f km driven', durStr(diff(ed.rng)), kmIn(ed.rng));
+                cropInfo.Text = sprintf('%s long, %.2f km driven', durStr(diff(tool.rng)), kmIn(tool.rng));
             end
         else
             P = toolPieces();  n = size(P, 1);
@@ -1875,10 +1906,10 @@ end
     end
 
     function setHint()
-        switch ed.tool
+        switch tool.kind
             case 'crop'
                 t = 'Drag the orange ends, or type the times  ·  the map shows the end you moved last  ·  then Apply (Esc cancels)';
-                if ed.bars, t = 'Drag the orange ends to the first and last lap to keep  ·  the map shows the lap at that end  ·  then Apply (Esc cancels)'; end
+                if tlState.bars, t = 'Drag the orange ends to the first and last lap to keep  ·  the map shows the lap at that end  ·  then Apply (Esc cancels)'; end
             case 'add'
                 t = 'Drag the orange ends over the stretch to make into a run, or type the times. Then Apply  ·  Esc cancels  ·  scroll to zoom';
             case 'split'
@@ -1890,7 +1921,7 @@ end
             otherwise
                 t = ['Select runs in the tree or click them on the timeline (Shift-click for several)  ·  scroll to zoom  ·  ', ...
                     'hover to see the car on the map  ·  map: drag to move, scroll to zoom, double-click to fit'];
-                if ed.bars, t = 'Point at a bar to see that lap on the map  ·  scroll to zoom  ·  map: drag to move, scroll to zoom, double-click to fit'; end
+                if tlState.bars, t = 'Point at a bar to see that lap on the map  ·  scroll to zoom  ·  map: drag to move, scroll to zoom, double-click to fit'; end
         end
         edHint.Text = t;
     end
@@ -1898,38 +1929,38 @@ end
     function t = snapToLap(t, k)
         % On the lap bars, end k of a crop goes between laps (or to the
         % run's own ends). Outside the run it goes where it is put.
-        R = S.seg.runs(ed.run, :);
+        R = S.seg.runs(tool.run, :);
         if t >= R(1) && t <= R(2)
-            L = S.res.laps(S.res.laps(:, LAP.run) == ed.run, :);
+            L = S.res.laps(S.res.laps(:, LAP.run) == tool.run, :);
             e = [R(:); reshape(S.res.t(L(:, [LAP.startIdx, LAP.endIdx])), [], 1)];
-            if k == 1, e = e(e < ed.rng(2) - 1); else, e = e(e > ed.rng(1) + 1); end
-            if isempty(e), t = ed.rng(k);  return; end
+            if k == 1, e = e(e < tool.rng(2) - 1); else, e = e(e > tool.rng(1) + 1); end
+            if isempty(e), t = tool.rng(k);  return; end
             [~, q] = min(abs(e - t));  t = e(q);
         end
-        if k == 1, t = min(t, ed.rng(2) - 1); else, t = max(t, ed.rng(1) + 1); end
-        t = min(max(t, ed.lim(1)), ed.lim(2));
+        if k == 1, t = min(t, tool.rng(2) - 1); else, t = max(t, tool.rng(1) + 1); end
+        t = min(max(t, tool.lim(1)), tool.lim(2));
     end
 
     function [rng, kept, n] = barCrop()
         % The crop on the lap bars, with a little slack at ends that are
         % exactly between laps, so that cutting the run again finds the same
         % laps: n valid laps chosen, kept left afterwards
-        rng = ed.rng;  R = S.seg.runs(ed.run, :);
+        rng = tool.rng;  R = S.seg.runs(tool.run, :);
         want = lapsInside(S.res, rng);  n = numel(want);  kept = n;
-        e = reshape(S.res.t(S.res.laps(S.res.laps(:, LAP.run) == ed.run, [LAP.startIdx, LAP.endIdx])), [], 1);
+        e = reshape(S.res.t(S.res.laps(S.res.laps(:, LAP.run) == tool.run, [LAP.startIdx, LAP.endIdx])), [], 1);
         on = [any(abs(e - rng(1)) < 0.02), any(abs(e - rng(2)) < 0.02)];
         if n == 0 || isequal(rng, R), return; end
         [rng, kept] = safeLapEnds(S.prep, S.P, S.seg, want, rng, [min(R(1), rng(1)), max(R(2), rng(2))], on);
     end
 
     function applyTool()
-        if isempty(ed.tool), return; end
-        R = S.seg.runs;  r = ed.run;
-        switch ed.tool
+        if isempty(tool.kind), return; end
+        R = S.seg.runs;  r = tool.run;
+        switch tool.kind
             case 'crop'
-                rng = sort(ed.rng);  note = '';
+                rng = sort(tool.rng);  note = '';
                 if diff(rng) < 1, edMsg.Text = 'A run must be at least 1 s long.';  return; end
-                if ed.bars
+                if tlState.bars
                     [rng, kept, n] = barCrop();
                     if kept < n, note = sprintf(' %d of %d valid laps kept.', kept, n); end
                 end
@@ -1943,7 +1974,7 @@ end
                 commitEdit(true, rng);
                 edMsg.Text = ['Run cropped.' note];
             case 'add'
-                rng = sort(ed.rng);
+                rng = sort(tool.rng);
                 tMid = mean(rng);                       % keep clear of the neighbouring runs
                 before = R(:, 2) <= tMid;  after = R(:, 1) >= tMid;
                 if any(before), rng(1) = max(rng(1), max(R(before, 2))); end
@@ -1984,26 +2015,26 @@ end
     % ---- 3.10 Lap line ------------------------------------------------------
     function onLineButton()
         % Start (or cancel) drawing the lap line on the map
-        if isempty(S.res) || ~isempty(ed.tool), return; end
-        if ed.lineStep > 0
-            ed.lineStep = 0;  delete(ed.tmp(isgraphics(ed.tmp)));  ed.tmp = [];
+        if isempty(S.res) || ~isempty(tool.kind), return; end
+        if lineDraw.step > 0
+            lineDraw.step = 0;  delete(lineDraw.marks(isgraphics(lineDraw.marks)));  lineDraw.marks = [];
             edMsg.Text = 'Lap line cancelled.';
         else
-            ed.lineStep = 1;  ed.linePt = [];
+            lineDraw.step = 1;  lineDraw.pt = [];
             edMsg.Text = 'Click the first end of the lap line on the map (either side of the track).';
         end
         setEditorButtons();
     end
 
     function placeLinePoint(x, y)
-        if ed.lineStep == 1
-            ed.linePt = [x y];  ed.lineStep = 2;
-            ed.tmp = plot(axMap, x, y, 'r+', 'MarkerSize', 14, 'LineWidth', 2, 'HitTest', 'off');
+        if lineDraw.step == 1
+            lineDraw.pt = [x y];  lineDraw.step = 2;
+            lineDraw.marks = plot(axMap, x, y, 'r+', 'MarkerSize', 14, 'LineWidth', 2, 'HitTest', 'off');
             edMsg.Text = 'Now click the other end of the lap line.';
             return;
         end
-        L = [ed.linePt; x y];
-        ed.lineStep = 0;  delete(ed.tmp(isgraphics(ed.tmp)));  ed.tmp = [];
+        L = [lineDraw.pt; x y];
+        lineDraw.step = 0;  delete(lineDraw.marks(isgraphics(lineDraw.marks)));  lineDraw.marks = [];
         if norm(diff(L)) < 1
             edMsg.Text = 'The two ends were less than 1 m apart - press Draw lap line to try again.';
             setEditorButtons();  return;
@@ -2029,7 +2060,7 @@ end
         n = 2 + 2 * hasInv;                             % no inverter speed in this log: not offered
         if numel(tlSpeed.Items) ~= n, set(tlSpeed, 'Items', names(1:n), 'ItemsData', vals(1:n)); end
         redrawTimeline();
-        delete(ed.tmp(isgraphics(ed.tmp)));  ed.tmp = [];
+        delete(lineDraw.marks(isgraphics(lineDraw.marks)));  lineDraw.marks = [];
         drawToolMap();
         showSelected();
         setHint();
@@ -2048,37 +2079,37 @@ end
         % Just the timeline (e.g. the speed dropdown changed): the map,
         % selection and tool state stay as they are
         if isempty(S.res), return; end
-        ed.bars = barView();
-        if ed.bars
-            ed.h = plotLapBars(axTl, S.res, S.sel);
-            markLapBar(ed.h, S.res, lapShown());
+        tlState.bars = barView();
+        if tlState.bars
+            tlState.h = plotLapBars(axTl, S.res, S.sel);
+            markLapBar(tlState.h, S.res, lapShown());
         else
-            ed.h = plotRunTimeline(axTl, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));
+            tlState.h = plotRunTimeline(axTl, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'));
         end
-        zoomTimeline(ed.xl);
-        ed.ov = gobjects(0);
+        zoomTimeline(tlState.xl);
+        tool.ov = gobjects(0);
         drawToolOverlay();
     end
 
     function tf = barView()
         % Should the timeline show lap bars? If chosen in the dropdown and a
         % selected run has laps (Add run works on parked time, which hasn't)
-        tf = strcmp(tlSpeed.Value, 'laps') && ~strcmp(ed.tool, 'add') && ~isempty(S.sel) && ...
+        tf = strcmp(tlSpeed.Value, 'laps') && ~strcmp(tool.kind, 'add') && ~isempty(S.sel) && ...
             any(ismember(S.res.laps(:, LAP.run), S.sel));
     end
 
     function setEditorButtons()
         has = ~isempty(S.res);
-        idle = has && isempty(ed.tool) && ed.lineStep == 0;
+        idle = has && isempty(tool.kind) && lineDraw.step == 0;
         hasPos = has && ~isempty(S.res.posOrigin);
         cropBtn.Enable = idle && isscalar(S.sel);
         splitBtn.Enable = idle && isscalar(S.sel);
         addBtn.Enable = idle;
         mergeBtn.Enable = idle && numel(S.sel) >= 2;
         delBtn.Enable = idle && ~isempty(S.sel);
-        lineBtn.Enable = hasPos && isempty(ed.tool);
-        clearLineBtn.Enable = hasPos && isempty(ed.tool) && ~isempty(S.seg.lapLine);
-        if ed.lineStep > 0, lineBtn.Text = 'Cancel line'; else, lineBtn.Text = 'Draw lap line'; end
+        lineBtn.Enable = hasPos && isempty(tool.kind);
+        clearLineBtn.Enable = hasPos && isempty(tool.kind) && ~isempty(S.seg.lapLine);
+        if lineDraw.step > 0, lineBtn.Text = 'Cancel line'; else, lineBtn.Text = 'Draw lap line'; end
         if ~hasPos, lineBtn.Tooltip = 'Needs GNSS position (latitude/longitude, CAN ID 0xD1) in the log'; end
     end
 
@@ -2090,9 +2121,9 @@ end
         xl = xl(:)';
         w = min(diff(xl), diff(full));
         xl = min(max(xl(1), full(1)), full(2) - w) + [0 w];
-        ed.xl = xl;
+        tlState.xl = xl;
         xlim(axTl, xl);
-        if ed.bars, setLapTicks(axTl, S.res, S.sel); else, setTimeTicks(axTl, S.res); end
+        if tlState.bars, setLapTicks(axTl, S.res, S.sel); else, setTimeTicks(axTl, S.res); end
         % scroll bar: its value is the left edge of the view; off when the
         % whole log is shown
         if w < diff(full) * 0.999
@@ -2102,7 +2133,7 @@ end
         else
             tlScroll.Enable = 'off';  tlScroll.Limits = [0 1];  tlScroll.Value = 0;
         end
-        if ~ed.sliding                          % zoom slider: 0 = whole log, 1 = closest
+        if ~tlState.sliding                          % zoom slider: 0 = whole log, 1 = closest
             tlZoom.Value = min(max(log(w / diff(full)) / log(closest() / diff(full)), 0), 1);
         end
     end
@@ -2119,7 +2150,7 @@ end
         if isempty(S.res), return; end
         full = diff(tToX(S.res, S.res.t([1 end])));
         w = full * (closest() / full) ^ v;
-        ed.sliding = true;
+        tlState.sliding = true;
         mid = mean(axTl.XLim);
         if ~isempty(S.res.runStart)
             a = tToX(S.res, S.res.t(S.res.runStart));  b = tToX(S.res, S.res.t(S.res.runEnd));
@@ -2130,47 +2161,47 @@ end
             end
         end
         zoomTimeline(mid + [-0.5 0.5] * w);
-        ed.sliding = false;
+        tlState.sliding = false;
     end
 
     function onTlScroll(left)
         % Scroll bar dragged: keep the zoom, move the view
-        if isempty(S.res) || isempty(ed.xl), return; end
-        zoomTimeline(left + [0 diff(ed.xl)]);
+        if isempty(S.res) || isempty(tlState.xl), return; end
+        zoomTimeline(left + [0 diff(tlState.xl)]);
     end
 
     % ---- 3.12 Overview & runs: GNSS map -------------------------------------
     function drawToolMap()
         % GNSS map: the tool's preview if a tool is open, else the selection
         if isempty(S.res), return; end
-        ed.mapStale = false;
+        mapState.stale = false;
         sel = S.sel;  rng = zeros(0, 2);  ttl = '';  lap = lapShown();
         if lap > 0
             sel = [];                                   % one lap at a time, drawn below
-        elseif any(strcmp(ed.tool, {'crop', 'add'}))
+        elseif any(strcmp(tool.kind, {'crop', 'add'}))
             % just the 20 s inside the end being moved: the whole run would
             % be every lap on top of each other
-            sel = [];  w = min(20, diff(ed.rng));
-            if ed.end == 1
-                rng = ed.rng(1) + [0 w];  ttl = sprintf('First %.0f s of the run (green = start)', w);
+            sel = [];  w = min(20, diff(tool.rng));
+            if tool.end == 1
+                rng = tool.rng(1) + [0 w];  ttl = sprintf('First %.0f s of the run (green = start)', w);
             else
-                rng = ed.rng(2) - [w 0];  ttl = sprintf('Last %.0f s of the run (white = end)', w);
+                rng = tool.rng(2) - [w 0];  ttl = sprintf('Last %.0f s of the run (white = end)', w);
             end
-        elseif strcmp(ed.tool, 'split')
+        elseif strcmp(tool.kind, 'split')
             sel = [];  rng = toolPieces();
         end
         % same runs as when the map was drawn: only recolour the highlight
         % (much faster than redrawing every GNSS fix in the log)
-        if ed.mapVer ~= S.resVer || isempty(ed.mapH) || ~isvalid(ed.mapH.marker)
-            ed.mapH = plotGnssMap(axMap, S.res, sel, rng);
-            ed.mapVer = S.resVer;
-            if ~isempty(ttl), gnssHighlight(ed.mapH, axMap, S.res, sel, rng, ttl); end
+        if mapState.ver ~= S.resVer || isempty(mapState.h) || ~isvalid(mapState.h.marker)
+            mapState.h = plotGnssMap(axMap, S.res, sel, rng);
+            mapState.ver = S.resVer;
+            if ~isempty(ttl), gnssHighlight(mapState.h, axMap, S.res, sel, rng, ttl); end
         elseif lap == 0
-            gnssHighlight(ed.mapH, axMap, S.res, sel, rng, ttl);
+            gnssHighlight(mapState.h, axMap, S.res, sel, rng, ttl);
         end
         if lap > 0
-            gnssLap(ed.mapH, axMap, S.res, lap);
-            markLapBar(ed.h, S.res, lap);
+            gnssLap(mapState.h, axMap, S.res, lap);
+            markLapBar(tlState.h, S.res, lap);
         end
         restMarker();
         showOthers();
@@ -2178,7 +2209,7 @@ end
         % built-in axes interactions are switched off; keep the user's view
         disableDefaultInteractivity(axMap);
         try axMap.Toolbar.Visible = 'off'; catch, end
-        ed.mapRaw = [axMap.XLim, axMap.YLim];
+        mapState.raw = [axMap.XLim, axMap.YLim];
         fitMap();
         mapZoomer.Enable = ~isempty(S.res.posOrigin);
         syncMapZoom();
@@ -2187,28 +2218,28 @@ end
     function restMarker()
         % The map's white marker when the mouse isn't on the timeline: where
         % the run would end if that end is being moved, otherwise hidden
-        if isempty(ed.mapH) || ~isvalid(ed.mapH.marker), return; end
-        if any(strcmp(ed.tool, {'crop', 'add'})) && ed.end == 2 && ~ed.bars
-            showOnMap(ed.rng(2));
+        if isempty(mapState.h) || ~isvalid(mapState.h.marker), return; end
+        if any(strcmp(tool.kind, {'crop', 'add'})) && tool.end == 2 && ~tlState.bars
+            showOnMap(tool.rng(2));
         else
-            set(ed.mapH.marker, 'XData', NaN, 'YData', NaN);
+            set(mapState.h.marker, 'XData', NaN, 'YData', NaN);
         end
     end
 
     function showOthers()
         % "Other runs" tick box; with nothing selected the grey is all there
         % is, so it always shows
-        if isempty(ed.mapH) || isempty(ed.mapH.grey) || ~isvalid(ed.mapH.grey), return; end
-        nothing = isempty(S.sel) && isempty(ed.tool);
-        oneEnd = any(strcmp(ed.tool, {'crop', 'add'}));        % 20 s on its own would have no track round it
-        ed.mapH.grey.Visible = ~ed.bars && (othersChk.Value || nothing || oneEnd);
-        ed.mapH.same.Visible = ed.bars && othersChk.Value;
-        if ed.bars, othersChk.Text = 'Other laps'; else, othersChk.Text = 'Other runs'; end
+        if isempty(mapState.h) || isempty(mapState.h.grey) || ~isvalid(mapState.h.grey), return; end
+        nothing = isempty(S.sel) && isempty(tool.kind);
+        oneEnd = any(strcmp(tool.kind, {'crop', 'add'}));        % 20 s on its own would have no track round it
+        mapState.h.grey.Visible = ~tlState.bars && (othersChk.Value || nothing || oneEnd);
+        mapState.h.same.Visible = tlState.bars && othersChk.Value;
+        if tlState.bars, othersChk.Text = 'Other laps'; else, othersChk.Text = 'Other runs'; end
     end
 
     function showOnMap(tt)
         % Move the map's marker to where the car was at time tt
-        if isempty(ed.mapH) || ~isvalid(ed.mapH.marker) || isempty(S.res.posOrigin), return; end
+        if isempty(mapState.h) || ~isvalid(mapState.h.marker) || isempty(S.res.posOrigin), return; end
         % look the time up (the clock has gaps where the logger was off, so
         % the sample number can't be worked out from the time)
         t = S.res.t;  n = numel(t);
@@ -2220,10 +2251,10 @@ end
             w = max(1, k - 100):min(n, k + 100);
             w = w(isfinite(S.res.posX(w)) & abs(t(w) - tt) < 1);
             [~, q] = min(abs(t(w) - tt));
-            if isempty(q), set(ed.mapH.marker, 'XData', NaN, 'YData', NaN);  return; end
+            if isempty(q), set(mapState.h.marker, 'XData', NaN, 'YData', NaN);  return; end
             k = w(q);
         end
-        set(ed.mapH.marker, 'XData', S.res.posX(k), 'YData', S.res.posY(k));
+        set(mapState.h.marker, 'XData', S.res.posX(k), 'YData', S.res.posY(k));
     end
 
     function mapResized()
@@ -2232,9 +2263,9 @@ end
         % if allowed: so at most 2 refits for one size of the space.
         if ~isvalid(fig) || ~isvalid(axMap) || strcmp(fig.BeingDeleted, 'on'), return; end      % closing
         p = axMap.OuterPosition(3:4);
-        if any(abs(p - ed.mapBox) > 1), ed.mapBox = p;  ed.mapFits = 0; end
-        if ed.mapFits >= 2, return; end
-        ed.mapFits = ed.mapFits + 1;
+        if any(abs(p - mapState.box) > 1), mapState.box = p;  mapState.fits = 0; end
+        if mapState.fits >= 2, return; end
+        mapState.fits = mapState.fits + 1;
         fitMap();
     end
 
@@ -2242,15 +2273,15 @@ end
         % Set the map's limits so it fills its space: both axes have the same
         % scale, so the range that is too short for the space is widened. A
         % view the user zoomed or moved to keeps its centre and width.
-        if isempty(S.res) || isempty(ed.mapRaw) || isempty(S.res.posOrigin), return; end
+        if isempty(S.res) || isempty(mapState.raw) || isempty(S.res.posOrigin), return; end
         p = axMap.InnerPosition;
         if any(p(3:4) < 20), return; end
-        L = ed.mapRaw;  k = p(4) / p(3);
+        L = mapState.raw;  k = p(4) / p(3);
         dx = max(diff(L(1:2)), diff(L(3:4)) / k);
-        ed.mapFit = [mean(L(1:2)) + [-0.5 0.5] * dx, mean(L(3:4)) + [-0.5 0.5] * dx * k];
-        v = ed.mapFit;
-        if ~isempty(ed.mapView)
-            v = [ed.mapView(1:2), mean(ed.mapView(3:4)) + [-0.5 0.5] * diff(ed.mapView(1:2)) * k];
+        mapState.fit = [mean(L(1:2)) + [-0.5 0.5] * dx, mean(L(3:4)) + [-0.5 0.5] * dx * k];
+        v = mapState.fit;
+        if ~isempty(mapState.view)
+            v = [mapState.view(1:2), mean(mapState.view(3:4)) + [-0.5 0.5] * diff(mapState.view(1:2)) * k];
         end
         now = [axMap.XLim, axMap.YLim];
         if max(abs(now - v)) < 0.005 * diff(v(1:2)), return; end      % already there (also stops this repeating itself)
@@ -2268,16 +2299,16 @@ end
         % Drag on the map to move it: 'start' on mouse down, 'move', 'stop'
         switch stage
             case 'start'
-                ed.pan = struct('p0', fig.CurrentPoint, 'xl', axMap.XLim, 'yl', axMap.YLim);
+                mapState.pan = struct('p0', fig.CurrentPoint, 'xl', axMap.XLim, 'yl', axMap.YLim);
                 fig.Pointer = 'fleur';
             case 'move'
                 p = axMap.InnerPosition;                  % pixels; with equal axes the larger
-                s = max(diff(ed.pan.xl) / p(3), diff(ed.pan.yl) / p(4));   % ratio is the real scale
-                d = (fig.CurrentPoint - ed.pan.p0) * s;
-                axMap.XLim = ed.pan.xl - d(1);  axMap.YLim = ed.pan.yl - d(2);
+                s = max(diff(mapState.pan.xl) / p(3), diff(mapState.pan.yl) / p(4));   % ratio is the real scale
+                d = (fig.CurrentPoint - mapState.pan.p0) * s;
+                axMap.XLim = mapState.pan.xl - d(1);  axMap.YLim = mapState.pan.yl - d(2);
             case 'stop'
-                ed.pan = [];
-                ed.mapView = [axMap.XLim, axMap.YLim];
+                mapState.pan = [];
+                mapState.view = [axMap.XLim, axMap.YLim];
                 fig.Pointer = 'arrow';
         end
     end
@@ -2286,28 +2317,28 @@ end
         % Zoom the map by factor f (> 1 = out) about the point (x, y)
         axMap.XLim = x + (axMap.XLim - x) * f;
         axMap.YLim = y + (axMap.YLim - y) * f;
-        ed.mapView = [axMap.XLim, axMap.YLim];
+        mapState.view = [axMap.XLim, axMap.YLim];
         syncMapZoom();
     end
 
     function mapZoomed(z)
         % Map zoom slider: z = times the fitted view was doubled in scale;
         % zooms about the middle of the map
-        if isempty(S.res) || isempty(ed.mapFit) || isempty(S.res.posOrigin), return; end
-        ed.sliding = true;
-        mapZoom(mean(axMap.XLim), mean(axMap.YLim), diff(ed.mapFit(1:2)) / 2 ^ z / diff(axMap.XLim));
-        ed.sliding = false;
+        if isempty(S.res) || isempty(mapState.fit) || isempty(S.res.posOrigin), return; end
+        mapState.sliding = true;
+        mapZoom(mean(axMap.XLim), mean(axMap.YLim), diff(mapState.fit(1:2)) / 2 ^ z / diff(axMap.XLim));
+        mapState.sliding = false;
     end
 
     function syncMapZoom()
         % Put the slider where the map's zoom is (scroll wheel, fit, new run)
-        if ed.sliding || isempty(ed.mapFit), return; end
-        z = log2(diff(ed.mapFit(1:2)) / diff(axMap.XLim));
+        if mapState.sliding || isempty(mapState.fit), return; end
+        z = log2(diff(mapState.fit(1:2)) / diff(axMap.XLim));
         mapZoomer.Value = min(max(z, mapZoomer.Limits(1)), mapZoomer.Limits(2));
     end
 
     function mapResetView()
-        ed.mapView = [];
+        mapState.view = [];
         drawToolMap();
     end
 
@@ -2316,13 +2347,13 @@ end
         % S.res.laps; 0 = not in that view): the last one pointed at, or to
         % begin with the best valid lap of the selected runs
         q = 0;
-        if ~ed.bars, return; end
+        if ~tlState.bars, return; end
         L = S.res.laps;
-        if ed.lapVer == S.resVer && ed.lap > 0 && ismember(L(ed.lap, LAP.run), S.sel), q = ed.lap;  return; end
+        if mapState.lapVer == S.resVer && mapState.lap > 0 && ismember(L(mapState.lap, LAP.run), S.sel), q = mapState.lap;  return; end
         k = find(ismember(L(:, LAP.run), S.sel));
         if any(S.res.lapValid(k)), k = k(S.res.lapValid(k) > 0); end
         [~, b] = min(L(k, LAP.time));
-        q = k(b);  ed.lap = q;  ed.lapVer = S.resVer;
+        q = k(b);  mapState.lap = q;  mapState.lapVer = S.resVer;
     end
 
     function followLap(t)
@@ -2331,9 +2362,9 @@ end
         q = find(reshape(S.res.t(L(:, LAP.startIdx)), [], 1) <= t & reshape(S.res.t(L(:, LAP.endIdx)), [], 1) > t & ismember(L(:, LAP.run), S.sel), 1);
         if isempty(q) || q == lapShown(), return; end
         sameRun = L(q, LAP.run) == L(lapShown(), LAP.run);
-        ed.lap = q;  ed.lapVer = S.resVer;
-        if sameRun && ~ed.mapStale && ed.mapVer == S.resVer      % only the lap changes: much quicker
-            markLapBar(ed.h, S.res, q);
+        mapState.lap = q;  mapState.lapVer = S.resVer;
+        if sameRun && ~mapState.stale && mapState.ver == S.resVer      % only the lap changes: much quicker
+            markLapBar(tlState.h, S.res, q);
             showLapSoon(q);
         else
             drawToolMap();
@@ -2343,18 +2374,18 @@ end
     function showLapSoon(q)
         % Put lap q on the map once the pointer has stayed on it for a moment:
         % redrawing the map for every lap passed on the way is slow
-        if isempty(lapTimer) || ~isvalid(lapTimer)
-            lapTimer = timer('StartDelay', 0.15, 'ExecutionMode', 'singleShot', 'TimerFcn', @(~, ~) showPendingLap());
+        if isempty(mapState.lapTimer) || ~isvalid(mapState.lapTimer)
+            mapState.lapTimer = timer('StartDelay', 0.15, 'ExecutionMode', 'singleShot', 'TimerFcn', @(~, ~) showPendingLap());
         end
-        ed.lapPending = q;
-        stop(lapTimer);  start(lapTimer);
+        mapState.lapPending = q;
+        stop(mapState.lapTimer);  start(mapState.lapTimer);
     end
 
     function showPendingLap()
-        if ~isvalid(fig) || isempty(S.res) || ~ed.bars || ed.mapVer ~= S.resVer, return; end
-        q = ed.lapPending;  ed.lapPending = 0;
-        if q == 0 || q ~= ed.lap || isempty(ed.mapH) || ~isvalid(ed.mapH.hi), return; end     % moved on since
-        gnssLap(ed.mapH, axMap, S.res, q, false);
+        if ~isvalid(fig) || isempty(S.res) || ~tlState.bars || mapState.ver ~= S.resVer, return; end
+        q = mapState.lapPending;  mapState.lapPending = 0;
+        if q == 0 || q ~= mapState.lap || isempty(mapState.h) || ~isvalid(mapState.h.hi), return; end     % moved on since
+        gnssLap(mapState.h, axMap, S.res, q, false);
     end
 
     % ---- 3.13 Overview & runs: mouse and keys on the timeline and map -------
@@ -2375,10 +2406,10 @@ end
     function k = nearHandle(t)
         % Which draggable line of the open tool is within 6 px of time t (0 = none)
         k = 0;
-        if any(strcmp(ed.tool, {'crop', 'add'}))
-            h = ed.rng;
-        elseif strcmp(ed.tool, 'split') && strcmp(splitHow.Value, 'click')
-            h = ed.pts;
+        if any(strcmp(tool.kind, {'crop', 'add'}))
+            h = tool.rng;
+        elseif strcmp(tool.kind, 'split') && strcmp(splitHow.Value, 'click')
+            h = tool.pts;
         else
             return;
         end
@@ -2388,8 +2419,8 @@ end
     end
 
     function editorDown()
-        if isempty(S.res) || isempty(ed.h), return; end
-        if ed.lineStep > 0
+        if isempty(S.res) || isempty(tlState.h), return; end
+        if lineDraw.step > 0
             [onMap, mx, my] = pointerIn(axMap);
             if onMap, placeLinePoint(mx, my); end
             return;
@@ -2403,17 +2434,17 @@ end
         if ~onTl, return; end
         how = fig.SelectionType;
         t = xToT(S.res, x);
-        switch ed.tool
+        switch tool.kind
             case ''
                 pickOnTimeline(t, how);
             case {'crop', 'add'}
                 % grab the nearest end, or move it to where you clicked
-                [~, k] = min(abs(ed.rng - t));
-                if ed.bars
-                    ed.drag = k;  editorMove();  return;
+                [~, k] = min(abs(tool.rng - t));
+                if tlState.bars
+                    tool.drag = k;  editorMove();  return;
                 end
-                ed.rng(k) = t;  clampRange();
-                [~, ed.drag] = min(abs(ed.rng - t));
+                tool.rng(k) = t;  clampRange();
+                [~, tool.drag] = min(abs(tool.rng - t));
                 drawToolOverlay();  updateToolInfo();
             case 'split'
                 if ~strcmp(splitHow.Value, 'click')
@@ -2421,11 +2452,11 @@ end
                 end
                 k = nearHandle(t);
                 if k > 0 && strcmp(how, 'alt')
-                    ed.pts(k) = [];  refreshTool();
+                    tool.pts(k) = [];  refreshTool();
                 elseif k > 0
-                    ed.drag = k;
-                elseif t > ed.rng(1) + 1 && t < ed.rng(2) - 1
-                    ed.pts(end + 1) = t;  ed.drag = numel(ed.pts);
+                    tool.drag = k;
+                elseif t > tool.rng(1) + 1 && t < tool.rng(2) - 1
+                    tool.pts(end + 1) = t;  tool.drag = numel(tool.pts);
                     drawToolOverlay();  updateToolInfo();
                 end
         end
@@ -2447,39 +2478,39 @@ end
     end
 
     function editorMove()
-        if isempty(S.res) || isempty(ed.h) || ~isvalid(ed.h.cursor), fig.Pointer = 'arrow';  return; end
-        if ~isempty(ed.pan), mapPan('move');  return; end
+        if isempty(S.res) || isempty(tlState.h) || ~isvalid(tlState.h.cursor), fig.Pointer = 'arrow';  return; end
+        if ~isempty(mapState.pan), mapPan('move');  return; end
         [onTl, x] = pointerIn(axTl);
         xl = axTl.XLim;  x = min(max(x, xl(1)), xl(2));
         t = xToT(S.res, x);
-        if ed.drag > 0
-            if any(strcmp(ed.tool, {'crop', 'add'}))
-                if ed.bars
-                    t = snapToLap(t, ed.drag);  x = tToX(S.res, t);
-                    followLap(t + 0.05 * (3 - 2 * ed.drag));      % the lap just inside this end
+        if tool.drag > 0
+            if any(strcmp(tool.kind, {'crop', 'add'}))
+                if tlState.bars
+                    t = snapToLap(t, tool.drag);  x = tToX(S.res, t);
+                    followLap(t + 0.05 * (3 - 2 * tool.drag));      % the lap just inside this end
                 end
-                ed.rng(ed.drag) = min(max(t, ed.lim(1)), ed.lim(2));
-                if ed.rng(1) > ed.rng(2), ed.rng = fliplr(ed.rng);  ed.drag = 3 - ed.drag; end
-                xr = tToX(S.res, ed.rng);
-                if numel(ed.ov) >= 3 && all(isgraphics(ed.ov(1:3)))
-                    ed.ov(1).XData = bandX();  ed.ov(2).XData = xr([1 1]);  ed.ov(3).XData = xr([2 2]);
+                tool.rng(tool.drag) = min(max(t, tool.lim(1)), tool.lim(2));
+                if tool.rng(1) > tool.rng(2), tool.rng = fliplr(tool.rng);  tool.drag = 3 - tool.drag; end
+                xr = tToX(S.res, tool.rng);
+                if numel(tool.ov) >= 3 && all(isgraphics(tool.ov(1:3)))
+                    tool.ov(1).XData = bandX();  tool.ov(2).XData = xr([1 1]);  tool.ov(3).XData = xr([2 2]);
                 end
                 updateToolInfo();
             else
-                ed.pts(ed.drag) = min(max(t, ed.rng(1) + 1), ed.rng(2) - 1);
+                tool.pts(tool.drag) = min(max(t, tool.rng(1) + 1), tool.rng(2) - 1);
                 drawToolOverlay();
             end
         end
-        if onTl || ed.drag > 0
-            if ed.bars && ed.drag == 0, followLap(t); end
-            ed.h.cursor.XData = [x x];
+        if onTl || tool.drag > 0
+            if tlState.bars && tool.drag == 0, followLap(t); end
+            tlState.h.cursor.XData = [x x];
             showOnMap(t);
-            if ed.drag > 0 || nearHandle(t) > 0, fig.Pointer = 'left'; else, fig.Pointer = 'arrow'; end
+            if tool.drag > 0 || nearHandle(t) > 0, fig.Pointer = 'left'; else, fig.Pointer = 'arrow'; end
         else
-            ed.h.cursor.XData = [NaN NaN];
+            tlState.h.cursor.XData = [NaN NaN];
             restMarker();
             onMap = pointerIn(axMap) && ~isempty(S.res.posOrigin);
-            if ed.lineStep > 0 && onMap
+            if lineDraw.step > 0 && onMap
                 fig.Pointer = 'crosshair';
             elseif onMap
                 fig.Pointer = 'hand';
@@ -2490,13 +2521,13 @@ end
     end
 
     function editorUp()
-        if ~isempty(ed.pan), mapPan('stop');  return; end
-        if ed.drag == 0, return; end
-        if any(strcmp(ed.tool, {'crop', 'add'})), setEnd(ed.drag); end
-        ed.drag = 0;
-        if strcmp(ed.tool, 'split'), ed.pts = sort(ed.pts); end
+        if ~isempty(mapState.pan), mapPan('stop');  return; end
+        if tool.drag == 0, return; end
+        if any(strcmp(tool.kind, {'crop', 'add'})), setEnd(tool.drag); end
+        tool.drag = 0;
+        if strcmp(tool.kind, 'split'), tool.pts = sort(tool.pts); end
         refreshTool();
-        if strcmp(ed.tool, 'crop') && ed.bars
+        if strcmp(tool.kind, 'crop') && tlState.bars
             [~, kept, n] = barCrop();
             if kept < n, cropInfo.Text = sprintf('%s: %d of them kept', cropInfo.Text, kept); end
         end
@@ -2522,8 +2553,8 @@ end
             onSave();  return;
         end
         if ~strcmp(evt.Key, 'escape'), return; end
-        if ~isempty(ed.tool), endTool('Cancelled.'); end
-        if ed.lineStep > 0, onLineButton(); end
+        if ~isempty(tool.kind), endTool('Cancelled.'); end
+        if lineDraw.step > 0, onLineButton(); end
     end
 
     % ---- 3.14 Corners tab filters -------------------------------------------
@@ -2859,7 +2890,7 @@ end
     function showTab(tb)
         tabs.SelectedTab = tb;
         drawTabBar();
-        if tb == tabRuns && ed.mapStale, drawToolMap(); end
+        if tb == tabRuns && mapState.stale, drawToolMap(); end
     end
 
     function drawTabBar()
@@ -3036,7 +3067,7 @@ end
             fg = figure('Name', ['Overview and runs - ' base]);
             tl = tiledlayout(fg, 1, 5);
             axA = nexttile(tl, [1 3]);  axB = nexttile(tl, [1 2]);
-            if ed.bars
+            if tlState.bars
                 hA = plotLapBars(axA, S.res, S.sel);  xlim(axA, axTl.XLim);  setLapTicks(axA, S.res, S.sel);
                 markLapBar(hA, S.res, lapShown());
                 gnssLap(plotGnssMap(axB, S.res, []), axB, S.res, lapShown());
@@ -3157,7 +3188,7 @@ end
     function onMouseMove(~, ~)
         if drag.active == 0
             % not dragging a divider: resize cursor over one, else the run editor
-            if ed.drag == 0 && hitDivider() > 0
+            if tool.drag == 0 && hitDivider() > 0
                 fig.Pointer = 'left';
             elseif tabs.SelectedTab == tabRuns
                 editorMove();
