@@ -10,7 +10,8 @@ function outDir = smokeTest(outDir, appDir)
 % What it does, on a copy of the Bicester log (so the real log and its
 % saved runs are never touched):
 %   Overview & runs: Crop (Whole laps, and by dragging), Split (at stops and
-%   by click), Add run, Merge, Delete, draw and clear a lap line, both zoom
+%   by click), Add run, Merge, Delete, draw and clear a lap line, draw one
+%   for a single run (kept, so it is saved), both zoom
 %   sliders, dragging the map, pointing at lap bars, Esc out of a crop.
 %   Then: a screenshot of every open tab, Save, Save as session, Save as
 %   cropped MF4, and Export.
@@ -107,6 +108,7 @@ step('merge', @mergeRuns);
 step('delete', @() deleteRun(7));
 step('lap line', @drawLapLine);
 step('clear lap line', @() press('Clear lap line'));
+step('lap line, one run', @() drawLapLine(2));
 step('timeline zoom slider', @() tc.drag(tlZoom, 0, 0.6));
 step('map zoom slider', @() tc.drag(mapZoom, 0, 1.5));
 step('drag the map', @() tc.drag(axMap, at(axMap, 0.5, 0.5), at(axMap, 0.6, 0.6)));
@@ -164,8 +166,10 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
     function deleteRun(r)
         pick(r);  press('Delete');
     end
-    function drawLapLine()
-        pick([]);  press('Draw lap line');
+    function drawLapLine(rr)
+        % for runs rr (default: none selected = every run)
+        if nargin < 1, rr = []; end
+        pick(rr);  press('Draw lap line');
         tc.press(axMap, at(axMap, 0.45, 0.5));  tc.press(axMap, at(axMap, 0.55, 0.5));
     end
     function pointAtSpeedLaps()

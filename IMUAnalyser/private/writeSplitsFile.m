@@ -1,6 +1,6 @@
 function writeSplitsFile(fname, seg, rr, res, prepT, handKey, handVal, openTabs)
 % Write <log>.splits.json (read back by loadSplits) for runs rr (rows of
-% seg.runs): run times (logger clock, s), names, split groups, lap line,
+% seg.runs): run times (logger clock, s), names, split groups, lap lines,
 % lap starts, hand lap times and the open tabs.
 % res: the analysis (for the clock times shown next to the run times).
 % prepT, handKey, handVal: the clock and the hand lap times as the app keeps
@@ -14,16 +14,20 @@ for q = 1:numel(grp)                    % a group needs two parts to mean anythi
         grp{q} = '';
     end
 end
+% each run's lap line: two {lat, lon}, or an empty list for none
+lines = repmat({{}}, numel(rr), 1);
+for q = 1:numel(rr)
+    L = seg.runLine(rr(q), :);
+    if all(isfinite(L))
+        lines{q} = {struct('lat', L(1), 'lon', L(2)), struct('lat', L(3), 'lon', L(4))};
+    end
+end
 runs = struct('start_s', num2cell(R(:, 1)), 'end_s', num2cell(R(:, 2)), ...
     'name', names(:), 'group', grp(:), 'start', cellstr(clockStr(res, R(:, 1))), ...
-    'finish', cellstr(clockStr(res, R(:, 2))));
+    'finish', cellstr(clockStr(res, R(:, 2))), 'lapLine', lines);
 runs = num2cell(runs);                  % a cell array is always written as a JSON list
 if isempty(rr)
     runs = {};
-end
-line = {};
-if ~isempty(seg.lapLine)
-    line = num2cell(struct('lat', num2cell(seg.lapLine(:, 1)), 'lon', num2cell(seg.lapLine(:, 2))));
 end
 hand = {};
 if ~isempty(handKey)
@@ -41,7 +45,7 @@ logName = regexprep(fname, '\.splits\.json$', '');
 [~, base] = fileparts(logName);
 out = struct('log', [base '.mf4'], 'note', ['Written by IMUAnalyser. Times are seconds on the logger clock; ', ...
     'start/finish are for reading only. Delete this file to start again from one run per logged stretch.'], ...
-    'runsSetByHand', seg.manual || numel(rr) < size(seg.runs, 1), 'runs', {runs}, 'lapLine', {line}, ...
+    'runsSetByHand', seg.manual || numel(rr) < size(seg.runs, 1), 'runs', {runs}, ...
     'lapStarts_s', {num2cell(seg.lapStarts(:)')}, 'handLapTimes', {hand}, 'openTabs', {openTabs});
 fid = fopen(fname, 'w', 'n', 'UTF-8');
 assert(fid > 0, 'can''t open the file for writing');

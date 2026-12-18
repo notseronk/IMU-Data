@@ -1,7 +1,8 @@
-function [rng, kept] = safeLapEnds(prep, P, seg0, want, ends, lim, on)
+function [rng, kept] = safeLapEnds(prep, P, line, want, ends, lim, on)
 % Crop ends that keep the laps starting at times want (all valid) when the
 % cropped run is cut into laps again. ends = [start end] (logger time, s).
-% The cuts stay where they were (seg.lapStarts, or the lap line of seg0), but
+% The cuts stay where they were (seg.lapStarts, or the run's lap line: line,
+% [lat1 lon1 lat2 lon2], NaN = none), but
 % a cut exactly at an end is missed, so the ends marked in on get a little
 % slack (within lim). kept = how many of the laps that leaves.
 [LAP, ~] = columnIndex();
@@ -9,7 +10,7 @@ kept = -1;
 rng = ends;
 seg = emptySeg();
 seg.manual = true;
-seg.lapLine = seg0.lapLine;
+seg.runLine = line;
 seg.runName = {''};
 seg.group = {''};
 seg.lapStarts = min(want);

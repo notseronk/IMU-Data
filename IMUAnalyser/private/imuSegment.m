@@ -7,10 +7,15 @@ function res = imuSegment(prep, seg, P)
 %   seg.runName  names for those runs (cell; optional). Without seg.runs
 %                they are kept only if the number of runs is the same.
 %   seg.lapStarts  times (s) a lap starts at (set by Crop; optional)
-%   seg.lapLine  2 x 2 [lat lon; lat lon], the ends of a start/finish line.
-%                Empty = cut laps from the gyro heading.
+%   seg.runLine  each run's start/finish line, one row [lat1 lon1 lat2 lon2]
+%                per row of seg.runs (NaN = none: laps from the gyro heading).
+%                Kept like runName. An older seg.lapLine (one 2 x 2 line for
+%                the whole log) counts for every run: see upgradeSeg.
 if nargin < 2 || isempty(seg)
     seg = struct();
+end
+if isfield(seg, 'lapLine')
+    seg = upgradeSeg(seg);
 end
 notes = {};
 t = prep.t;
@@ -50,14 +55,24 @@ for r = 1:numel(given)
 end
 notes{end + 1} = sprintf('Runs: %d, %s', nRuns, runHow);
 
-lineXY = [];
-lapLine = [];
-if isfield(seg, 'lapLine') && ~isempty(seg.lapLine)
-    if isempty(prep.posOrigin)
-        notes{end + 1} = 'Lap line not used: this log has no GNSS position';
-    else
-        lapLine = seg.lapLine;
-        lineXY = latLonToXY(lapLine, prep.posOrigin);
+% lap lines, one per run (NaN = none), kept the same way as the names
+runLine = NaN(nRuns, 4);
+if isfield(seg, 'runLine') && ~isempty(seg.runLine)
+    given = seg.runLine;
+    if strcmp(runHow, 'set by hand') && size(given, 1) >= max([used; 0])
+        runLine = given(used, :);
+    elseif size(given, 1) == nRuns
+        runLine = given;
+    end
+end
+lineXY = NaN(nRuns, 4);
+hasLine = isfinite(runLine(:, 1));
+if any(hasLine) && isempty(prep.posOrigin)
+    notes{end + 1} = 'Lap line not used: this log has no GNSS position';
+elseif any(hasLine)
+    for r = find(hasLine)'
+        xy = latLonToXY(reshape(runLine(r, :), 2, 2)', prep.posOrigin);
+        lineXY(r, :) = reshape(xy', 1, 4);
     end
 end
 lapStarts = zeros(0, 1);
@@ -72,6 +87,12 @@ byLine = laps(:, LAP.src) == 2;
 if any(byLine)
     notes{end + 1} = sprintf(['Laps cut at the lap line: %d, of which %d are within %g%% of their run''s median ', ...
         'lap length (rest flagged mis-cut)'], nnz(byLine), nnz(lapValid & byLine), P.lapLenPct);
+end
+missed = find(isfinite(lineXY(:, 1)))';
+missed = missed(~ismember(missed, laps(laps(:, LAP.src) >= 2, LAP.run)));
+if ~isempty(missed)
+    notes{end + 1} = sprintf('Lap line not crossed twice in %s: laps cut from the gyro heading instead', ...
+        strjoin(runName(missed), ', '));
 end
 skid = laps(:, LAP.src) >= 3;
 if any(skid)
@@ -121,7 +142,8 @@ notes = [prep.log(:); notes(:)];
 %         runUsed (row of seg.runs each run came from),
 %         runsByHand (true if the runs were set in the run editor)
 % Laps:   laps (one row per lap, columns in columnIndex), lapClose (m), lapDist (m), lapValid,
-%         lapLine ([lat lon; lat lon] start/finish line, empty if none), lapLineXY (same in m)
+%         runLine (each run's start/finish line, one row [lat1 lon1 lat2 lon2] per run,
+%         NaN = none), runLineXY (same in m: [x1 y1 x2 y2])
 % Corners: corners (one row per corner pass, columns in columnIndex)
 % Envelope: sampIdx (10 Hz cornering samples), Rs / gS (their radius and |lat g|),
 %           envR / envG (95th-percentile curve), gCeiling (g)
@@ -135,7 +157,7 @@ res = struct('t', t, 'v', v, 'vG', vGnss, 'vInv', prep.vInv, 'yaw', yaw, 'latG',
     'runStart', runStart, 'runEnd', runEnd, 'runName', {runName}, 'runSel', runSel, ...
     'runsByHand', strcmp(runHow, 'set by hand'), 'runUsed', used(:), ...
     'laps', laps, 'lapOf', lapOf, 'lapClose', lapClose, 'lapDist', lapDist, 'lapValid', lapValid, ...
-    'lapLine', lapLine, 'lapLineXY', lineXY, ...
+    'runLine', runLine, 'runLineXY', lineXY, ...
     'corners', corners, 'bestLap', bestLap, 'Rs', env.Rs, 'gS', env.gS, 'envR', env.envR, 'envG', env.envG, ...
     'gCeiling', env.gCeiling, 'clockOff', prep.clockOff, 'clockOK', prep.clockOK, 'log', {notes(:)}, 'sampIdx', env.sampIdx(:), ...
     'lonG', prep.lonG, 'roll', prep.roll, 'pitch', prep.pitch, 'latGraw', prep.latGraw, 'attTxt', prep.attTxt, ...

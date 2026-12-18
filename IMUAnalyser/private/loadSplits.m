@@ -19,17 +19,20 @@ try
         if isfield(R, 'group')
             seg.group = cellfun(@char, {R.group}', 'UniformOutput', false);
         end
+        seg.runLine = NaN(numel(R), 4);
+        if isfield(R, 'lapLine')
+            for q = 1:numel(R)
+                seg.runLine(q, :) = lineRow(R(q).lapLine);
+            end
+        end
     end
     seg.manual = isfield(J, 'runsSetByHand') && isequal(J.runsSetByHand, true) && ~isempty(seg.runs);
     if isfield(J, 'lapStarts_s') && isnumeric(J.lapStarts_s)
         seg.lapStarts = J.lapStarts_s(:);
     end
     if isfield(J, 'lapLine') && numel(J.lapLine) == 2
-        L = J.lapLine;
-        if iscell(L)
-            L = [L{:}];
-        end
-        seg.lapLine = [[L.lat]', [L.lon]'];
+        % written before each run had its own lap line: it is every run's
+        seg.runLine = repmat(lineRow(J.lapLine), size(seg.runs, 1), 1);
     end
     if isfield(J, 'handLapTimes') && ~isempty(J.handLapTimes)
         Hd = J.handLapTimes;
@@ -43,8 +46,9 @@ try
     if seg.manual
         what{end + 1} = sprintf('%d runs set by hand', size(seg.runs, 1));
     end
-    if ~isempty(seg.lapLine)
-        what{end + 1} = 'lap line';
+    nLine = nnz(isfinite(seg.runLine(:, 1)));
+    if nLine > 0
+        what{end + 1} = sprintf('lap line (%d runs)', nLine);
     end
     if ~isempty(seg.hand)
         what{end + 1} = sprintf('%d hand lap times', size(seg.hand, 1));
@@ -57,5 +61,16 @@ catch err
     seg = emptySeg();
     tabs = [];
     note = sprintf('Could not read %s (%s): starting from one run per logged stretch', f, err.message);
+end
+end
+
+function row = lineRow(L)
+% A lap line as written to the file (two {lat, lon}, or empty) -> [lat1 lon1 lat2 lon2]
+row = NaN(1, 4);
+if iscell(L)
+    L = [L{:}];
+end
+if numel(L) == 2 && isstruct(L)
+    row = [L(1).lat, L(1).lon, L(2).lat, L(2).lon];
 end
 end

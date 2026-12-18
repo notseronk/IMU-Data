@@ -24,7 +24,8 @@ function IMUAnalyser(mf4File)
 % run open a preview you adjust before pressing Apply; Merge and Delete
 % act on the selection. Split with "Keep original" keeps the whole run as
 % a group in the tree. You can also draw a start/finish "lap line" on the
-% GNSS map so laps are cut where the car crosses it.
+% GNSS map so laps are cut where the car crosses it; each run has its own
+% (it is drawn for the selected runs, or for every run).
 %
 % SAVING. Edits are not saved until you press Save (Ctrl+S); the title bar
 % shows * until then, and closing or opening another file offers to save.
@@ -309,9 +310,10 @@ redoBtn = uibutton(edBar, 'Text', 'Redo', 'Enable', 'off', 'ButtonPushedFcn', @(
     'Tooltip', 'Redo the edit just undone (Ctrl+Y)');
 uilabel(edBar, 'Text', '|', 'HorizontalAlignment', 'center', 'FontColor', [0.6 0.6 0.6]);
 lineBtn = uibutton(edBar, 'Text', 'Draw lap line', 'ButtonPushedFcn', @(~, ~) onLineButton(), 'Tooltip', ...
-    'Click two points on the map, one each side of the track. Laps are then cut where the car crosses the line.');
+    ['Click two points on the map, one each side of the track. Laps of the selected runs (all runs if the whole ', ...
+    'session is selected) are then cut where the car crosses the line; each run keeps its own line.']);
 clearLineBtn = uibutton(edBar, 'Text', 'Clear lap line', 'ButtonPushedFcn', @(~, ~) onClearLine(), ...
-    'Tooltip', 'Remove the lap line and cut laps from the gyro heading again');
+    'Tooltip', 'Remove the lap line of the selected runs (all runs if the whole session is selected): laps from the gyro heading again');
 edMsg = uilabel(edBar, 'Text', '', 'FontColor', [0.2 0.45 0.2]);
 
 % tool panel: three versions in the same place, one visible at a time
@@ -893,6 +895,7 @@ end
         % the editor works on the runs as they came out (trimmed, in order)
         S.seg.runs = [res.t(res.runStart), res.t(res.runEnd)];
         S.seg.runName = res.runName(:);
+        S.seg.runLine = res.runLine;
         n = numel(res.runName);
         if seg.manual && numel(seg.group) >= max([res.runUsed; 0])
             S.seg.group = reshape(seg.group(res.runUsed), [], 1);
@@ -921,8 +924,9 @@ end
         if res.runsByHand
             how = 'set by hand';
         end
-        if ~isempty(res.lapLine)
-            how = [how ', laps at lap line'];
+        nLine = nnz(isfinite(res.runLine(:, 1)));
+        if nLine > 0
+            how = sprintf('%s, lap line on %d', how, nLine);
         end
         statusLbl.Text = sprintf('%d runs (%s), %d laps (%d valid), %d corner passes.', numel(res.runName), how, ...
             size(res.laps, 1), nnz(res.lapValid), size(res.corners, 1));
@@ -1123,7 +1127,7 @@ end
         S.cache = containers.Map();
         S.prep = X.prep;
         S.P = X.P;
-        S.seg = X.seg;
+        S.seg = upgradeSeg(X.seg);                   % older sessions: one lap line for every run
         S.groupList = X.groupList;
         S.res = [];
         [~, nm, ext] = fileparts(f);
@@ -1591,6 +1595,7 @@ end
         segV.manual = true;
         segV.runs = S.seg.runs(S.sel, :);
         segV.runName = S.seg.runName(S.sel);
+        segV.runLine = S.seg.runLine(S.sel, :);
         try
             V = imuSegment(S.prep, segV, S.P);
             V.log = S.res.log;
@@ -1702,10 +1707,14 @@ end
         if numel(S.seg.group) ~= n
             S.seg.group = repmat({''}, n, 1);
         end
+        if size(S.seg.runLine, 1) ~= n
+            S.seg.runLine = NaN(n, 4);
+        end
         [~, o] = sort(S.seg.runs(:, 1));
         S.seg.runs = S.seg.runs(o, :);
         S.seg.runName = S.seg.runName(o);
         S.seg.group = S.seg.group(o);
+        S.seg.runLine = S.seg.runLine(o, :);
         for r = 1:n
             if isempty(S.seg.runName{r}) || ~isempty(regexp(S.seg.runName{r}, '^Run \d+$', 'once'))
                 S.seg.runName{r} = sprintf('Run %d', r);
@@ -1807,6 +1816,7 @@ end
             S.seg.runs = zeros(0, 2);
             S.seg.runName = cell(0, 1);
             S.seg.group = cell(0, 1);
+            S.seg.runLine = zeros(0, 4);
             S.seg.manual = false;
             S.sel = zeros(1, 0);
             S.selGroup = '';
@@ -1823,6 +1833,7 @@ end
         S.seg.runs(r, :) = [];
         S.seg.runName(r) = [];
         S.seg.group(r) = [];
+        S.seg.runLine(r, :) = [];
         S.selGroup = '';
         commitEdit(true, zeros(0, 2));
         edMsg.Text = sprintf('%d run(s) deleted (their time now counts as parked).', numel(r));
@@ -1856,10 +1867,15 @@ end
         end
         S.seg.runs(k, :) = span;
         S.seg.group{k} = g;
+        withLine = inside(isfinite(S.seg.runLine(inside, 1)));     % the merged run keeps the first lap line among them
+        if ~isempty(withLine)
+            S.seg.runLine(k, :) = S.seg.runLine(withLine(1), :);
+        end
         drop = setdiff(inside, k);
         S.seg.runs(drop, :) = [];
         S.seg.runName(drop) = [];
         S.seg.group(drop) = [];
+        S.seg.runLine(drop, :) = [];
         S.selGroup = '';
         commitEdit(true, span);
         msg = sprintf('%d runs merged.', numel(inside));
@@ -2057,7 +2073,7 @@ end
     function onAutoEnds(how)
         % Trim to driving / Whole laps: move both ends in, to check and Apply
         if strcmp(how, 'laps')
-            [rng, kept, n] = wholeLapEnds(S.res, S.prep, S.P, S.seg, tool.rng);
+            [rng, kept, n] = wholeLapEnds(S.res, S.prep, S.P, S.seg.runLine(tool.run, :), tool.rng);
             if n == 0
                 cropInfo.Text = 'No valid lap inside the range.';
                 return;
@@ -2275,7 +2291,7 @@ end
         e = reshape(S.res.t(S.res.laps(S.res.laps(:, LAP.run) == tool.run, [LAP.startIdx, LAP.endIdx])), [], 1);
         on = [any(abs(e - rng(1)) < 0.02), any(abs(e - rng(2)) < 0.02)];
         if n == 0 || isequal(rng, R), return; end
-        [rng, kept] = safeLapEnds(S.prep, S.P, S.seg, want, rng, [min(R(1), rng(1)), max(R(2), rng(2))], on);
+        [rng, kept] = safeLapEnds(S.prep, S.P, S.seg.runLine(tool.run, :), want, rng, [min(R(1), rng(1)), max(R(2), rng(2))], on);
     end
 
     function applyTool()
@@ -2328,6 +2344,7 @@ end
                 S.seg.runs(end + 1, :) = rng;
                 S.seg.runName{end + 1, 1} = '';
                 S.seg.group{end + 1, 1} = '';
+                S.seg.runLine(end + 1, :) = NaN;
                 S.selGroup = '';
                 endTool('', false);
                 commitEdit(true, rng);
@@ -2361,6 +2378,7 @@ end
                 S.seg.runs = [R(1:r - 1, :); P; R(r + 1:end, :)];
                 S.seg.runName = [S.seg.runName(1:r - 1); names; S.seg.runName(r + 1:end)];
                 S.seg.group = [S.seg.group(1:r - 1); repmat({g}, n, 1); S.seg.group(r + 1:end)];
+                S.seg.runLine = [S.seg.runLine(1:r - 1, :); repmat(S.seg.runLine(r, :), n, 1); S.seg.runLine(r + 1:end, :)];
                 if keepChk.Value
                     S.selGroup = g;
                 else
@@ -2374,7 +2392,9 @@ end
 
     % ---- 3.10 Lap line ------------------------------------------------------
     function onLineButton()
-        % Start (or cancel) drawing the lap line on the map
+        % Start (or cancel) drawing the lap line on the map. It is for the
+        % selected runs, or every run when the whole session is selected:
+        % each run has its own (S.seg.runLine)
         if isempty(S.res) || ~isempty(tool.kind), return; end
         if lineDraw.step > 0
             lineDraw.step = 0;
@@ -2384,7 +2404,7 @@ end
         else
             lineDraw.step = 1;
             lineDraw.pt = [];
-            edMsg.Text = 'Click the first end of the lap line on the map (either side of the track).';
+            edMsg.Text = sprintf('Lap line for %s: click the first end on the map (either side of the track).', lineRunsText());
         end
         setEditorButtons();
     end
@@ -2406,22 +2426,53 @@ end
             setEditorButtons();
             return;
         end
+        rr = lineRuns();
+        who = lineRunsText();
         remember('Lap line');
-        S.seg.lapLine = xyToLatLon(L, S.res.posOrigin);
+        ll = xyToLatLon(L, S.res.posOrigin);
+        S.seg.runLine(rr, :) = repmat(reshape(ll', 1, 4), numel(rr), 1);
         commitEdit(false);
-        edMsg.Text = sprintf('Lap line set (%.0f m long). Laps are now cut where the car crosses it.', norm(diff(L)));
-        if any(S.view.laps(:, LAP.src) >= 3)
-            edMsg.Text = 'Lap line set, but not used for skidpad runs: their laps are the circles.';
+        % runs that cross it: laps cut at the line (the rest keep gyro laps, or skidpad circles)
+        crossed = unique(S.res.laps(S.res.laps(:, LAP.src) == 2, LAP.run));
+        n = nnz(ismember(rr, crossed));
+        if n == numel(rr)
+            edMsg.Text = sprintf('Lap line set for %s (%.0f m long): laps are cut where the car crosses it.', who, norm(diff(L)));
+        elseif isscalar(rr)
+            edMsg.Text = sprintf(['Lap line set for %s, but the car doesn''t cross it twice in that run: ', ...
+                'its laps stay cut from the gyro heading (or skidpad circles).'], who);
+        else
+            edMsg.Text = sprintf(['Lap line set for %s; %d of %d cross it twice and are cut there. ', ...
+                'The rest keep their gyro laps (or skidpad circles).'], who, n, numel(rr));
+        end
+    end
+
+    function rr = lineRuns()
+        % The runs a lap line is drawn or cleared for: the selected ones, or all
+        rr = S.sel;
+        if isempty(rr)
+            rr = 1:size(S.seg.runs, 1);
+        end
+    end
+
+    function s = lineRunsText()
+        if isempty(S.sel)
+            s = 'every run';
+        elseif isscalar(S.sel)
+            s = S.res.runName{S.sel};
+        else
+            s = sprintf('the %d selected runs', numel(S.sel));
         end
     end
 
     function onClearLine()
-        if ~isempty(S.seg.lapLine)
-            remember('Clear lap line');
-        end
-        S.seg.lapLine = [];
+        % Remove the lap line of the selected runs (or of every run)
+        rr = lineRuns();
+        if ~any(isfinite(S.seg.runLine(rr, 1))), return; end
+        who = lineRunsText();
+        remember('Clear lap line');
+        S.seg.runLine(rr, :) = NaN;
         commitEdit(false);
-        edMsg.Text = 'Lap line removed: laps are cut from the gyro heading.';
+        edMsg.Text = sprintf('Lap line removed for %s: laps are cut from the gyro heading.', who);
     end
 
     % ---- 3.11 Overview & runs: timeline -------------------------------------
@@ -2507,7 +2558,7 @@ end
         mergeBtn.Enable = idle && numel(S.sel) >= 2;
         delBtn.Enable = idle && ~isempty(S.sel);
         lineBtn.Enable = hasPos && isempty(tool.kind);
-        clearLineBtn.Enable = hasPos && isempty(tool.kind) && ~isempty(S.seg.lapLine);
+        clearLineBtn.Enable = hasPos && isempty(tool.kind) && any(isfinite(S.seg.runLine(lineRuns(), 1)));
         if lineDraw.step > 0
             lineBtn.Text = 'Cancel line';
         else
