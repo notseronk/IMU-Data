@@ -2,9 +2,11 @@ function [pos, notes] = gnssPosition(sig, t)
 % GNSS position on the IMU clock as x (east) and y (north) in metres from
 % the log's median position (pos.origin = [lat lon]). NaN where there is no
 % fix: the CSG10 logs 0, 0 before its first fix, and gaps of more than 1 s
-% are left empty rather than joined with a straight line. Used for the map
-% and the lap line, not for the track map (it wanders 1-3 m from lap to lap,
-% the gyro drawing is smoother).
+% are left empty rather than joined with a straight line. Used for the
+% Overview map, the lap line and the Track map tab (whole runs and single
+% laps; dead reckoning from wheel speed + gyro is only the fallback for a log
+% without GNSS position). Between fixes the position is linear; it is not
+% smoothed, so it wanders 1-3 m from lap to lap.
 pos = struct('x', NaN(size(t)), 'y', NaN(size(t)), 'origin', []);
 if ~isfield(sig, 'pos') || isempty(sig.pos)
     notes = {'No GNSS position in this log: the map and lap line are not available'};
