@@ -572,7 +572,7 @@ end
 %   3.5  Track map tab
 %   3.6  Lap times tab
 %   3.7  Session tree and selection
-%   3.8  Run edits: rename, delete, merge
+%   3.8  Run edits: rename, delete, merge, undo / redo
 %   3.9  Run tools: Crop, Split, Add run
 %   3.10 Lap line
 %   3.11 Overview & runs: timeline
@@ -1420,7 +1420,7 @@ end
         end
     end
 
-    % ---- 3.8 Run edits: rename, delete, merge -------------------------------
+    % ---- 3.8 Run edits: rename, delete, merge, undo / redo ------------------
     % Every edit changes S.seg (run times, names, groups, lap line), then
     % commitEdit re-runs the fast half of the analysis, redraws, and marks
     % the edit as unsaved (Save writes it). selT = time ranges whose runs
@@ -2050,14 +2050,6 @@ end
         tf = ~isempty(S.sel) && any(ismember(S.res.laps(:, LAP.run), S.sel));
     end
 
-    function onLapChk()
-        % "One lap at a time" ticked or not: only the map, the lap band and
-        % the hint change (the timeline itself stays as it is)
-        if isempty(S.res), return; end
-        drawToolMap();
-        setHint();
-    end
-
     function setEditorButtons()
         has = ~isempty(S.res);
         idle = has && isempty(tool.kind) && lineDraw.step == 0;
@@ -2202,6 +2194,14 @@ end
         mapState.h.grey.Visible = ~oneLap && (othersChk.Value || nothing || oneEnd);
         mapState.h.same.Visible = oneLap && othersChk.Value;
         if oneLap, othersChk.Text = 'Other laps'; else, othersChk.Text = 'Other runs'; end
+    end
+
+    function onLapChk()
+        % "One lap at a time" ticked or not: only the map, the lap band and
+        % the hint change (the timeline itself stays as it is)
+        if isempty(S.res), return; end
+        drawToolMap();
+        setHint();
     end
 
     function showOnMap(tt)
