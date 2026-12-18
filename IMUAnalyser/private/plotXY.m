@@ -49,12 +49,18 @@ end
 units = unique(unit, 'stable');  nU = numel(units);
 stacked = nU > 1 && (strcmp(cfg.layout, 'stack') || nU > 2);
 nP = 1;  if stacked, nP = nU; end
-sig = {nR, cfg.x, y, unit, name, cfg.layout, cfg.style};     % nR: never reuse a plot of several runs for one
+% What is already drawn is reused as far as it can be (making axes is slow):
+% the same axes (x axis and units) keep their axes; the same lines as well
+% (channels, number of runs, style) only get new data.
+axSig = {cfg.x, units, stacked};
+lineSig = {nR, y, name, cfg.style};
 old = getappdata(parent, 'plotXY');
-reuse = nR == 1 && ~isempty(old) && isequal(old.sig, sig) && all(isvalid(old.axs)) && all(isvalid(old.hs));
-if reuse
-    tl = old.tl;  axs = old.axs;  hs = old.hs;  cuts = old.cuts;
+sameAxes = ~isempty(old) && isequal(old.axSig, axSig) && all(isvalid(old.axs));
+reuse = sameAxes && isequal(old.lineSig, lineSig) && all(isgraphics(old.hs(:)));
+if sameAxes
+    tl = old.tl;  axs = old.axs;  cuts = old.cuts;
     delete(findall(parent, 'Type', 'datatip'));
+    if reuse, hs = old.hs; else, delete(old.hs(isgraphics(old.hs)));  hs = gobjects(nY, nR); end
     for p = 1:nP                                       % undo any zooming
         axs(p).XLimMode = 'auto';
         for q = 1:numel(axs(p).YAxis), axs(p).YAxis(q).LimitsMode = 'auto'; end
@@ -112,9 +118,10 @@ for q = 1:nR
     end
 end
 
-% y labels, legends
+% y labels, legends (names can change with the same lines: other runs, laps)
+relabel = ~reuse || nR > 1;
 common = struct('kmh', 'Speed (km/h)', 'g', 'g', 'm', 'Radius (m)', 'degs', 'Yaw rate (deg/s)', 'deg', 'Angle (deg)', 'lap', 'Lap', 'pct', 'Pedals, steering (%)');
-for u = 1:nU * ~reuse
+for u = 1:nU * relabel
     in = find(strcmp(unit, units{u}));
     txt = common.(regexprep(units{u}, '\W', ''));  if isscalar(in), txt = lbl{in}; end
     if stacked
@@ -129,7 +136,7 @@ for u = 1:nU * ~reuse
         ylabel(axs(1), txt);
     end
 end
-if ~stacked && ~reuse
+if ~stacked && relabel
     if nU == 2, yyaxis(axs(1), 'left'); end
     addLegend(axs(1), hs, name, runTxt);
 end
@@ -162,7 +169,7 @@ for h = hs(:)', lo = min([lo, min(h.XData)]);  hi = max([hi, max(h.XData)]); end
 if overTime && hi > 0, set(axs, 'XLim', [0 hi]);
 elseif nP > 1 && hi > lo, set(axs, 'XLim', [lo hi] + [-0.03 0.03] * (hi - lo));
 end
-if nP > 1 && ~reuse, setappdata(axs(1), 'linkX', linkprop(axs, 'XLim')); end      % kept with the axes, or the link is lost
+if nP > 1 && ~sameAxes, setappdata(axs(1), 'linkX', linkprop(axs, 'XLim')); end      % kept with the axes, or the link is lost
 ttl = runTxt{1};
 if nR > 1
     ttl = sprintf('%d runs', nR);
@@ -171,7 +178,7 @@ elseif every
     ttl = [ttl ', all laps'];
 end
 title(axs(1), sprintf('%s - %s', cfg.title, ttl), 'FontWeight', 'normal', 'Interpreter', 'none');
-setappdata(parent, 'plotXY', struct('sig', {sig}, 'tl', tl, 'axs', axs, 'hs', hs, 'cuts', {cuts}));
+setappdata(parent, 'plotXY', struct('axSig', {axSig}, 'lineSig', {lineSig}, 'tl', tl, 'axs', axs, 'hs', hs, 'cuts', {cuts}));
 end
 
 function tl = startOver(parent)

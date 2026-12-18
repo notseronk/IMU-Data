@@ -473,13 +473,15 @@ fillColumns(setTable, {'30x', '10x', '6x'});
 
 % ---- draggable dividers -------------------------------------------------
 % drag.active: 0 = not dragging, 1 = main divider, 2 = lap-times divider, 3 = map divider
-drag = struct('active', 0, 'x0', 0, 'w0', 0, 'total', 1);
+drag = struct('active', 0, 'x0', 0, 'w0', 0, 'total', 1, 'dx', 0, 'gx', 0, 'ghost', []);   % ghost: the line that follows the mouse
 % Overview & runs preview state. tool / run / rng / lim / pts / drag: the
 % open run tool (see startTool). ov: its preview graphics. lineStep: 0 = not
 % drawing a lap line, 1/2 = waiting for its first/second point on the map.
 ed = struct('h', [], 'mapH', [], 'mapVer', -1, 'xl', [], 'tool', '', 'run', 0, 'rng', [0 0], 'lim', [0 0], ...
     'pts', zeros(1, 0), 'drag', 0, 'ov', gobjects(0), 'lineStep', 0, 'linePt', [], 'tmp', [], ...
-    'end', 1, 'bars', false, 'lap', 0, 'lapVer', -1, 'mapRaw', [], 'mapFit', [], 'mapStale', false, 'picks', 0, 'mapBox', zeros(1, 2), 'mapFits', 0, 'sliding', false, 'mapView', [], 'pan', []);   % end: the end (1 start, 2 end) moved last; bars: the timeline shows lap bars; lap: the lap on the map then (row of S.res.laps), lapVer: the S.resVer it belongs to; mapRaw: limits of what the map should show; mapFit: the same widened to fill the space; sliding: a zoom slider is being dragged   % mapView: [xmin xmax ymin ymax] the map was panned/zoomed to ([] = fit)
+    'end', 1, 'bars', false, 'lap', 0, 'lapVer', -1, 'mapRaw', [], 'mapFit', [], 'mapStale', false, 'picks', 0, 'mapBox', zeros(1, 2), 'mapFits', 0, 'sliding', false, 'mapView', [], 'pan', [], 'lapPending', 0);   % end: the end (1 start, 2 end) moved last; bars: the timeline shows lap bars; lap: the lap on the map then (row of S.res.laps), lapVer: the S.resVer it belongs to; mapRaw: limits of what the map should show; mapFit: the same widened to fill the space; sliding: a zoom slider is being dragged   % mapView: [xmin xmax ymin ymax] the map was panned/zoomed to ([] = fit)
+lapTimer = [];                % puts the lap pointed at on the map once the pointer pauses (see showLapSoon)
+trackKey = {};                % what the track map shows: {results version, selection, run, lap, run name}
 fig.WindowButtonDownFcn   = @onMouseDown;
 fig.WindowButtonMotionFcn = @onMouseMove;
 fig.WindowButtonUpFcn     = @onMouseUp;
@@ -728,6 +730,7 @@ end
 
     function onClose()
         if ~okToDiscard(), return; end
+        if ~isempty(lapTimer) && isvalid(lapTimer), stop(lapTimer);  delete(lapTimer); end
         for q = 1:size(VIEWS, 1), delete(VIEWS{q, 2}); end    % closed ones aren't in the window
         delete([fig setFig]);
     end
@@ -1218,10 +1221,13 @@ end
     function drawTrack()
         r = runDrop.Value;
         if isempty(S.view) || ~isnumeric(r) || r == 0
-            resetAx(axTrack);  title(axTrack, 'No runs selected');  return;
+            resetAx(axTrack);  title(axTrack, 'No runs selected');  trackKey = {};  return;
         end
+        key = {S.resVer, S.sel, r, lapDrop.Value, S.view.runName{r}};
+        if isequal(key, trackKey) && recolourTrack(axTrack, S.view, r, colDrop.Value), return; end    % only the colour changed
         plotTrack(axTrack, S.view, r, lapDrop.Value, colDrop.Value);
         showTurnMarkers(axTrack, turnChk.Value);
+        trackKey = key;
     end
 
     % ---- Lap times table ----------------------------------------------------
@@ -1282,18 +1288,22 @@ end
                 members = r;
             end
             for q = members
-                inRun = res.laps(:, LAP.run) == q;
-                txt = sprintf('%s   %s-%s   %d laps', res.runName{q}, clockStr(res, res.t(res.runStart(q))), ...
-                    clockStr(res, res.t(res.runEnd(q))), nnz(inRun));
-                if res.bestLap(q) > 0
-                    txt = sprintf('%s, best %.2f s', txt, res.laps(inRun & res.laps(:, LAP.num) == res.bestLap(q), LAP.time));
-                end
-                uitreenode(parent, 'Text', txt, 'NodeData', struct('kind', 'run', 'runs', q));
+                uitreenode(parent, 'Text', runNodeText(q), 'NodeData', struct('kind', 'run', 'runs', q));
             end
             done(r) = true;
         end
         expand(tree, 'all');
         selectTreeNodes();
+    end
+
+    function txt = runNodeText(q)
+        % Run q's line in the session tree: name, times, laps, best lap
+        res = S.res;  inRun = res.laps(:, LAP.run) == q;
+        txt = sprintf('%s   %s-%s   %d laps', res.runName{q}, clockStr(res, res.t(res.runStart(q))), ...
+            clockStr(res, res.t(res.runEnd(q))), nnz(inRun));
+        if res.bestLap(q) > 0
+            txt = sprintf('%s, best %.2f s', txt, res.laps(inRun & res.laps(:, LAP.num) == res.bestLap(q), LAP.time));
+        end
     end
 
     function selectTreeNodes()
@@ -1492,12 +1502,37 @@ end
             val = uniqueGroupName(val);
             S.seg.group(strcmp(S.seg.group, S.selGroup)) = {val};
             S.selGroup = val;
+            buildTree();  showSelected();                  % nothing else depends on a group's name
+            S.stale = allViews();  onTabChanged();
+            setDirty(true);
+            return;
         elseif isscalar(S.sel)
+            if ~isempty(val) && isempty(regexp(val, '^Run \d+$', 'once'))
+                renameRun(S.sel, val);  return;           % a default name ("Run 3") follows the run order: see runSegment
+            end
             S.seg.runName{S.sel} = val;
         else
             return;
         end
         commitEdit(false);
+    end
+
+    function renameRun(r, val)
+        % A new name for run r. Only names change, so the runs, laps and
+        % corners aren't worked out again (commitEdit would re-run the analysis)
+        S.seg.runName{r} = val;  S.res.runName{r} = val;
+        for q = 1:numel(S.viewKeys)                      % remembered views that include the run
+            sel = sscanf(regexprep(S.viewKeys{q}, '[\[\]]', ' '), '%d')';
+            S.viewVals{q}.runName(sel == r) = {val};
+        end
+        S.view = makeView();
+        for nd = findall(tree, 'Type', 'uitreenode')'
+            if strcmp(nd.NodeData.kind, 'run') && isequal(nd.NodeData.runs, r), nd.Text = runNodeText(r); end
+        end
+        showSelected();
+        redrawTimeline();  drawToolMap();               % run names on the timeline, and the map's title
+        S.stale = allViews();  onTabChanged();          % names in the other tabs: redrawn when opened
+        setDirty(true);
     end
 
     function onDeleteRuns()
@@ -1826,6 +1861,23 @@ end
             any(ismember(S.res.laps(:, LAP.run), S.sel));
     end
 
+    function showLapSoon(q)
+        % Put lap q on the map once the pointer has stayed on it for a moment:
+        % redrawing the map for every lap passed on the way is slow
+        if isempty(lapTimer) || ~isvalid(lapTimer)
+            lapTimer = timer('StartDelay', 0.15, 'ExecutionMode', 'singleShot', 'TimerFcn', @(~, ~) showPendingLap());
+        end
+        ed.lapPending = q;
+        stop(lapTimer);  start(lapTimer);
+    end
+
+    function showPendingLap()
+        if ~isvalid(fig) || isempty(S.res) || ~ed.bars || ed.mapVer ~= S.resVer, return; end
+        q = ed.lapPending;  ed.lapPending = 0;
+        if q == 0 || q ~= ed.lap || isempty(ed.mapH) || ~isvalid(ed.mapH.hi), return; end     % moved on since
+        gnssLap(ed.mapH, axMap, S.res, q, false);
+    end
+
     function q = lapShown()
         % Lap on the map while the timeline shows lap bars (row of
         % S.res.laps; 0 = not in that view): the last one pointed at, or to
@@ -1848,8 +1900,8 @@ end
         sameRun = L(q, LAP.run) == L(lapShown(), LAP.run);
         ed.lap = q;  ed.lapVer = S.resVer;
         if sameRun && ~ed.mapStale && ed.mapVer == S.resVer      % only the lap changes: much quicker
-            gnssLap(ed.mapH, axMap, S.res, q, false);
             markLapBar(ed.h, S.res, q);
+            showLapSoon(q);
         else
             drawToolMap();
         end
@@ -2717,7 +2769,7 @@ end
     function tf = plotIsCurrent(k)
         % Does plot tab k already show its runs, as analysed now?
         p = plotTabs(k);  r = plotRuns(k);
-        tf = ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && isequal(p.view.key, {p.cfg.x, r, plotLaps(k, r), S.resVer});
+        tf = ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && isequal(p.view.key, {p.cfg.x, r, plotLaps(k, r), S.resVer, S.res.runName(r)});
     end
 
     function drawPlotTab(k)
@@ -2726,7 +2778,7 @@ end
         p = plotTabs(k);  r = plotRuns(k);  n = plotLaps(k, r);
         % changing the channels or layout keeps the x zoom; a new run,
         % lap or x axis starts from the full range
-        key = {p.cfg.x, r, n, S.resVer};  xl = [];
+        key = {p.cfg.x, r, n, S.resVer, S.res.runName(r)};  xl = [];
         if ~isempty(p.view) && isequal(p.view.key, key) && all(isvalid(p.axs)) && ~isequal(p.axs(1).XLim, p.view.full)
             xl = p.axs(1).XLim;
         end
@@ -3017,6 +3069,7 @@ end
                 exportgraphics(axTrack, fullfile(folder, sprintf('%s_track_%s_bestlap.png', base, rn)), 'Resolution', 200);
             end
         end
+        trackKey = {};
         if isOpen(tabTrack), drawTrack(); end   % put the on-screen track map back
 
         xl = fullfile(folder, sprintf('%s_results.xlsx', base));
@@ -3062,7 +3115,7 @@ end
             if tabs.SelectedTab == tabRuns, editorDown(); end
             return;
         end
-        drag.active = k;  drag.x0 = fig.CurrentPoint(1);
+        drag.active = k;  drag.x0 = fig.CurrentPoint(1);  drag.dx = 0;
         switch k
             case 1, drag.w0 = main.ColumnWidth{1};
             case 2, drag.w0 = lapGrid.ColumnWidth{3};
@@ -3070,6 +3123,12 @@ end
                 p = getpixelposition(edPlots, true);  q = getpixelposition(edSplit, true);
                 drag.w0 = p(1) + p(3) - q(1) - q(3);  drag.total = p(3) - q(3);
         end
+        % only a line follows the mouse; the panels are resized once, on release
+        % (resizing them on every move redraws every plot each time)
+        if ~isempty(drag.ghost) && isvalid(drag.ghost), delete(drag.ghost); end
+        bars = [mainSplit lapSplit edSplit];  r = getpixelposition(bars(k), true);
+        drag.gx = r(1);
+        drag.ghost = uipanel(fig, 'Position', [r(1) r(2) max(r(3), 4) r(4)], 'BackgroundColor', [0.16 0.42 0.72], 'BorderType', 'none');
     end
 
     function onMouseMove(~, ~)
@@ -3084,20 +3143,28 @@ end
             end
             return;
         end
+        % how far the divider has moved, kept within the limits of each side
         dx = fig.CurrentPoint(1) - drag.x0;
         if drag.active == 1
-            w = min(max(drag.w0 + dx, 260), fig.Position(3) - 400);
-            main.ColumnWidth = {w, 8, '1x'};
+            dx = min(max(drag.w0 + dx, 260), fig.Position(3) - 400) - drag.w0;
         elseif drag.active == 3
-            setMapShare((drag.w0 - dx) / drag.total);
+            dx = drag.w0 - min(max((drag.w0 - dx) / drag.total, 0.2), 0.8) * drag.total;
         else
-            w = min(max(drag.w0 - dx, 200), tabs.Position(3) - 250);
-            lapGrid.ColumnWidth = {'1x', 8, w};
+            dx = drag.w0 - min(max(drag.w0 - dx, 200), tabs.Position(3) - 250);
         end
+        drag.dx = dx;
+        if ~isempty(drag.ghost) && isvalid(drag.ghost), drag.ghost.Position(1) = drag.gx + dx; end
     end
 
     function onMouseUp(~, ~)
-        if drag.active == 3
+        if ~isempty(drag.ghost) && isvalid(drag.ghost), delete(drag.ghost); end
+        drag.ghost = [];
+        if drag.active == 1
+            main.ColumnWidth = {drag.w0 + drag.dx, 8, '1x'};
+        elseif drag.active == 2
+            lapGrid.ColumnWidth = {'1x', 8, drag.w0 - drag.dx};
+        elseif drag.active == 3
+            setMapShare((drag.w0 - drag.dx) / drag.total);
             f = sscanf(edPlots.ColumnWidth{3}, '%f');  setpref('IMUAnalyser', 'mapShare', f);
             fitMap();
         end

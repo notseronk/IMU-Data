@@ -75,6 +75,7 @@ xlim(ax, [lo(1) - pad, hi(1) + pad]);  ylim(ax, [lo(2) - pad, hi(2) + pad]);
 xlabel(ax, 'East (m)');  ylabel(ax, 'North (m)');
 colormap(ax, cMap);  clim(ax, cLim);
 cb = colorbar(ax, 'eastoutside');  cb.Label.String = cLbl;
+setappdata(ax, 'trackDots', struct('h', hs, 'jj', jj, 'cb', cb));     % for recolourTrack
 if ~isempty(kb)
     tag = '';  if lapNo == res.bestLap(r), tag = 'best lap, '; end
     if ~res.lapValid(kb), tag = [tag 'MIS-CUT, ']; end
