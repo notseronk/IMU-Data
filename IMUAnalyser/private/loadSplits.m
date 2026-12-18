@@ -1,5 +1,5 @@
 function [seg, note, tabs] = loadSplits(logFile)
-% Read <log>.splits.json if there is one (written by saveSplitsTo in the app)
+% Read <log>.splits.json if there is one (written by writeSplitsFile)
 % tabs = the tabs saved with it (see tabsFromJson)
 seg = emptySeg();  note = '';  tabs = [];
 f = splitsFile(logFile);

@@ -195,7 +195,7 @@ sg.RowHeight = {22, 200, 22, 30, 30, '1x', 34, 20};
 uilabel(sg, 'Text', 'Channel mapping (found by CAN ID - edit Group / Signals if needed)', 'FontWeight', 'bold');
 mapTable = uitable(sg, 'ColumnName', {'Role', 'CAN ID', 'Group', 'Signals', 'Status'}, ...
     'ColumnEditable', [false false true true false], ...
-    'RowName', {}, 'Data', initialMapData());
+    'RowName', {}, 'Data', initialMapData(ROLES));
 uilabel(sg, 'Text', 'Analysis settings', 'FontWeight', 'bold');
 speedRow = uigridlayout(sg, [1 2]);  speedRow.ColumnWidth = {150, '1x'};  speedRow.Padding = [0 0 0 0];
 uilabel(speedRow, 'Text', 'Speed for radius / apex:');
@@ -601,7 +601,7 @@ end
         if isstruct(mc) && isfield(mc, 'M') && size(mc.M, 1) == size(ROLES, 1)
             mapTable.Data = mc.M;  S.groupList = mc.groupList;
         else
-            mapTable.Data = detectGroups(S.ds);
+            [mapTable.Data, S.groupList] = detectGroups(S.ds, ROLES);
             prepCacheSave(struct('file', f, 'what', 'channel groups'), struct('M', {mapTable.Data}, 'groupList', {S.groupList}));
         end
         analyseBtn.Enable = 'on';
@@ -663,7 +663,7 @@ end
                 uialert(fig, sprintf('Could not open %s:\n%s', S.file, err.message), 'Open failed');  return;
             end
             new = strcmp(mapTable.Data(:, 5), '-');         % channels the app didn't read when the session was saved
-            if any(new), M = detectGroups(S.ds);  mapTable.Data(new, :) = M(new, :); end
+            if any(new), [M, S.groupList] = detectGroups(S.ds, ROLES);  mapTable.Data(new, :) = M(new, :); end
         end
         if isempty(S.ds), return; end
         P = getSettings();
@@ -719,7 +719,7 @@ end
                 sig.(ROLE_FIELDS{k}) = [];  continue;
             end
             try
-                sig.(ROLE_FIELDS{k}) = readRole(grp, names);
+                sig.(ROLE_FIELDS{k}) = readRole(S.file, S.ds, S.cache, grp, names);
                 M{k, 5} = 'ok';
             catch err
                 M{k, 5} = 'error';  mapTable.Data = M;
@@ -812,92 +812,6 @@ end
         if ~isempty(res.lapLine), how = [how ', laps at lap line']; end
         statusLbl.Text = sprintf('%d runs (%s), %d laps (%d valid), %d corner passes.', numel(res.runName), how, ...
             size(res.laps, 1), nnz(res.lapValid), size(res.corners, 1));
-    end
-
-    function d = readRole(grp, names)
-        % Read signals "names" from channel group "grp".
-        % Returns d.t (time, s, column) and d.d (one column per signal).
-        key = sprintf('%d|%s', grp, strjoin(names, ','));
-        if isKey(S.cache, key), d = S.cache(key); return; end
-        % mdfRead of just these channels is several times faster than the
-        % datastore's readall of the whole group; same values and times
-        try
-            C = mdfRead(S.file, GroupNumber=grp, Channel=names);
-            T = C{1};
-        catch
-            S.ds.SelectedChannelGroupNumber = grp;
-            reset(S.ds);
-            T = readall(S.ds);
-        end
-        vars = T.Properties.VariableNames;
-        miss = names(~ismember(names, vars));
-        if ~isempty(miss)
-            error('Group %d has no signal(s) %s. It has: %s', grp, strjoin(miss, ', '), strjoin(vars, ', '));
-        end
-        if istimetable(T), tt = T.Properties.RowTimes; else, tt = T.time; end
-        if isduration(tt), d.t = seconds(tt); else, d.t = double(tt); end
-        d.t = d.t(:);
-        d.d = zeros(numel(d.t), numel(names));
-        for q = 1:numel(names), d.d(:, q) = double(T.(names{q})); end
-        S.cache(key) = d;
-    end
-
-    function M = initialMapData()
-        % Mapping table before a file is loaded: first naming scheme, no group
-        M = cell(size(ROLES, 1), 5);
-        for k = 1:size(ROLES, 1)
-            schemes = strtrim(strsplit(ROLES{k, 3}, '|'));
-            M(k, :) = {ROLES{k, 1}, sprintf('0x%X', ROLES{k, 2}), NaN, schemes{1}, '-'};
-        end
-    end
-
-    function M = detectGroups(ds)
-        % For each role, find the channel group whose name contains its CAN
-        % ID (e.g. "CAN2 message ID=0xD4") and whose signals match one of
-        % the role's naming schemes.
-        CG = ds.ChannelGroups;
-        groupNums = CG{:, 1};
-        names = fillmissing(string(CG{:, 3}), 'constant', "(no name)");
-        groupText = fillmissing(string(CG{:, 2}), 'constant', "") + " " + names;
-        S.groupList = cellstr(compose("%3d  %s", groupNums, names));
-        M = initialMapData();
-        for k = 1:size(ROLES, 1)
-            idPattern = sprintf('0x0*%X(?![0-9A-Fa-f])', ROLES{k, 2});   % the ID, not a longer hex number
-            candidates = find(~cellfun(@isempty, regexpi(cellstr(groupText), idPattern, 'once')));
-            schemes = strtrim(strsplit(ROLES{k, 3}, '|'));
-            M{k, 5} = 'missing';
-            for c = candidates(:)'
-                vars = groupVars(ds, groupNums(c));
-                for sc = 1:numel(schemes)
-                    want = strtrim(strsplit(schemes{sc}, ','));
-                    [hit, loc] = ismember(normName(want), normName(vars));
-                    if all(hit)
-                        % use the names exactly as they appear in this file
-                        M{k, 3} = groupNums(c);  M{k, 4} = strjoin(vars(loc), ', ');  M{k, 5} = 'found';  break;
-                    end
-                end
-                if strcmp(M{k, 5}, 'found'), break; end
-            end
-            if strcmp(M{k, 5}, 'missing') && ~isempty(candidates)
-                % ID found but signal names differ (different DBC): pre-fill
-                % the group so the user only has to fix the names
-                M{k, 3} = groupNums(candidates(1));  M{k, 5} = 'check names';
-            end
-        end
-    end
-
-    function vars = groupVars(ds, grp)
-        % Signal names in one channel group (reads only a few rows)
-        ds.SelectedChannelGroupNumber = grp;
-        reset(ds);
-        try
-            T = preview(ds);
-        catch
-            old = ds.ReadSize;  ds.ReadSize = 10;
-            T = read(ds);  ds.ReadSize = old;
-        end
-        reset(ds);
-        vars = T.Properties.VariableNames;
     end
 
     % ---- 3.2 Settings window ------------------------------------------------
@@ -1051,7 +965,7 @@ end
         S.splitNote = sprintf('Opened session %s (saved %s)', [nm ext], X.saved);
         % channels and settings added to the app since it was saved: not read
         % yet (see onAnalyse), and the default value
-        M = initialMapData();  [had, at] = ismember(M(:, 1), X.mapping(:, 1));
+        M = initialMapData(ROLES);  [had, at] = ismember(M(:, 1), X.mapping(:, 1));
         M(had, :) = X.mapping(at(had), :);  mapTable.Data = M;
         T = setTable.Data;  T(:, 2) = SETTINGS(:, 3);  [had, at] = ismember(T(:, 1), X.settingsTable(:, 1));
         T(had, :) = X.settingsTable(at(had), :);  setTable.Data = T;
@@ -1076,41 +990,10 @@ end
     end
 
     function ok = saveSplitsTo(fname, rr)
-        % <log>.splits.json for runs rr (rows of S.seg.runs): run times
-        % (logger clock, s), names, split groups, lap line, hand lap times, and the open tabs
+        % <log>.splits.json for runs rr (rows of S.seg.runs): see writeSplitsFile
         ok = false;
-        R = S.seg.runs(rr, :);  names = S.seg.runName(rr);  grp = S.seg.group(rr);
-        for q = 1:numel(grp)                    % a group needs two parts to mean anything
-            if ~isempty(grp{q}) && nnz(strcmp(grp, grp{q})) < 2, grp{q} = ''; end
-        end
-        runs = struct('start_s', num2cell(R(:, 1)), 'end_s', num2cell(R(:, 2)), ...
-            'name', names(:), 'group', grp(:), 'start', cellstr(clockStr(S.res, R(:, 1))), ...
-            'finish', cellstr(clockStr(S.res, R(:, 2))));
-        runs = num2cell(runs);                  % a cell array is always written as a JSON list
-        if isempty(rr), runs = {}; end
-        line = {};
-        if ~isempty(S.seg.lapLine)
-            line = num2cell(struct('lat', num2cell(S.seg.lapLine(:, 1)), 'lon', num2cell(S.seg.lapLine(:, 2))));
-        end
-        hand = {};
-        if ~isempty(S.handKey)
-            th = S.prep.t(S.handKey(:));  keep = false(size(th));
-            for q = 1:size(R, 1), keep = keep | (th >= R(q, 1) & th <= R(q, 2)); end
-            keep = keep & isfinite(S.handVal(:));
-            if any(keep)
-                hand = num2cell(struct('lapStart_s', num2cell(th(keep)), 'hand_s', num2cell(S.handVal(keep)')));
-            end
-        end
-        logName = regexprep(fname, '\.splits\.json$', '');
-        [~, base] = fileparts(logName);
-        out = struct('log', [base '.mf4'], 'note', ['Written by IMUAnalyser. Times are seconds on the logger clock; ', ...
-            'start/finish are for reading only. Delete this file to start again from one run per logged stretch.'], ...
-            'runsSetByHand', S.seg.manual || numel(rr) < size(S.seg.runs, 1), 'runs', {runs}, 'lapLine', {line}, ...
-            'lapStarts_s', {num2cell(S.seg.lapStarts(:)')}, 'handLapTimes', {hand}, 'openTabs', {openTabs()});
         try
-            fid = fopen(fname, 'w');
-            fwrite(fid, jsonencode(out, 'PrettyPrint', true));
-            fclose(fid);
+            writeSplitsFile(fname, S.seg, rr, S.res, S.prep.t, S.handKey, S.handVal, openTabs());
             ok = true;
         catch err
             uialert(fig, sprintf('Could not save %s:\n%s', fname, err.message), 'Save failed');
@@ -1140,63 +1023,19 @@ end
             if strcmp(a, 'Cancel'), return; end
             if strcmp(a, 'Selected runs'), rr = S.sel; end
         end
-        % time to keep: each run, 60 s before and 30 s after, overlaps joined
-        K = sortrows([S.seg.runs(rr, 1) - 60, S.seg.runs(rr, 2) + 30]);
-        for q = size(K, 1):-1:2
-            if K(q, 1) <= K(q - 1, 2), K(q - 1, 2) = max(K(q - 1, 2), K(q, 2));  K(q, :) = []; end
-        end
         CG = S.ds.ChannelGroups;
         if ~allGroups                           % only the groups the analysis reads
             used = cell2mat(mapTable.Data(:, 3));
             CG = CG(ismember(CG.GroupNumber, used(isfinite(used))), :);
         end
-        nG = height(CG);
-        warnState = warning('off', 'all');      % mdfRead's notes on mixed raw/physical values
         dlg = uiprogressdlg(fig, 'Title', 'Writing cropped MF4', 'Cancelable', 'on');
         cleanup = onCleanup(@() close(dlg));
-        if isfile(out), delete(out); end
-        info = mdfInfo(S.file);
-        try info.Comment = sprintf('Cropped by IMU Analyser from %s', S.file); catch, end
-        mdfCreate(out, FileInfo=info);
-        skipped = {};  nWritten = 0;
-        for gi = 1:nG
-            if dlg.CancelRequested
-                delete(cleanup);  reset(S.ds);  warning(warnState);
-                if isfile(out), delete(out); end
-                edMsg.Text = 'Cropped MF4 cancelled.';  return;
-            end
-            dlg.Value = (gi - 1) / nG;
-            dlg.Message = sprintf('Channel group %d of %d: %s', gi, nG, string(CG.AcquisitionName(gi)));
-            try
-                % read only from the first kept window to the last (mdfRead is
-                % also several times faster than the datastore's readall)
-                try
-                    C = mdfRead(S.file, GroupNumber=CG.GroupNumber(gi), TimeRange=seconds([max(0, K(1, 1)), K(end, 2)]));
-                catch
-                    C = mdfRead(S.file, GroupNumber=CG.GroupNumber(gi));   % e.g. range past the end of the log
-                end
-                T = C{1};
-                tt = seconds(T.Properties.RowTimes);
-                in = false(size(tt));
-                for q = 1:size(K, 1), in = in | (tt >= K(q, 1) & tt <= K(q, 2)); end
-                if ~any(in), continue; end
-                T = T(in, :);
-                cp = properties(T.Properties.CustomProperties);
-                if ~isempty(cp), T = rmprop(T, cp); end
-                T = mdfAddChannelGroupMetadata(T);
-                for p = ["AcquisitionName" "Comment" "SourceName" "SourcePath" "SourceComment"]
-                    if ismember(p, CG.Properties.VariableNames)
-                        val = string(CG.(p)(gi));  if ismissing(val), val = ""; end
-                        T.Properties.CustomProperties.("ChannelGroup" + p) = val;
-                    end
-                end
-                mdfWrite(out, T, CompressionType="deflate");
-                nWritten = nWritten + 1;
-            catch err
-                skipped{end + 1} = sprintf('%s (%s)', string(CG.AcquisitionName(gi)), err.message); %#ok<AGROW>
-            end
+        [nWritten, skipped, cancelled] = writeCroppedMf4(S.file, out, CG, S.seg.runs(rr, :), @showProgress);
+        reset(S.ds);
+        if cancelled
+            delete(cleanup);
+            edMsg.Text = 'Cropped MF4 cancelled.';  return;
         end
-        reset(S.ds);  warning(warnState);
         saveSplitsTo(splitsFile(out), rr);
         delete(cleanup);
         d = dir(out);  d0 = dir(S.file);
@@ -1211,6 +1050,11 @@ end
         end
         uialert(fig, msg, 'Cropped MF4 saved', 'Icon', 'success');
         edMsg.Text = 'Cropped MF4 saved.';
+
+        function stop = showProgress(fraction, text)
+            dlg.Value = fraction;  dlg.Message = text;
+            stop = dlg.CancelRequested;
+        end
     end
 
     % ---- 3.4 Redrawing the tabs after an analysis ---------------------------
@@ -3127,15 +2971,7 @@ end
         if isOpen(tabTrack), drawTrack(); end   % put the on-screen track map back
 
         xl = fullfile(folder, sprintf('%s_results.xlsx', base));
-        writetable(runsTable(S.view), xl, 'Sheet', 'Runs');
-        writetable(cornersTable(S.view, S.view.corners(S.view.corners(:, CRN.turn) > 0, :)), xl, 'Sheet', 'Corners');
-        writetable(passesTable(S.view, true(size(S.view.corners, 1), 1), S.cValid), xl, 'Sheet', 'All corner passes');
-        keep = cornerMask();
-        if ~all(keep)
-            writetable(passesTable(S.view, keep, S.cValid), xl, 'Sheet', 'Filtered corner passes');
-        end
-        writetable(lapsTable(S.view, handFor(S.view)), xl, 'Sheet', 'Laps');
-        writecell(S.view.log(:), xl, 'Sheet', 'Log');
+        writeResultsXlsx(xl, S.view, cornerMask(), S.cValid, handFor(S.view));
         delete(cleanup);
         what = 'the whole session';
         if ~isempty(S.sel) && numel(S.sel) < numel(S.res.runName), what = sprintf('the %d selected runs', numel(S.sel)); end
