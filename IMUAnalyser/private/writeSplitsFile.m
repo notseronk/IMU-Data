@@ -34,8 +34,8 @@ out = struct('log', [base '.mf4'], 'note', ['Written by IMUAnalyser. Times are s
     'start/finish are for reading only. Delete this file to start again from one run per logged stretch.'], ...
     'runsSetByHand', seg.manual || numel(rr) < size(seg.runs, 1), 'runs', {runs}, 'lapLine', {line}, ...
     'lapStarts_s', {num2cell(seg.lapStarts(:)')}, 'handLapTimes', {hand}, 'openTabs', {openTabs});
-fid = fopen(fname, 'w');
+fid = fopen(fname, 'w', 'n', 'UTF-8');
 assert(fid > 0, 'can''t open the file for writing');
 c = onCleanup(@() fclose(fid));
-fwrite(fid, jsonencode(out, 'PrettyPrint', true));
+fprintf(fid, '%s', jsonencode(out, 'PrettyPrint', true));
 end

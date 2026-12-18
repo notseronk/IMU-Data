@@ -5,7 +5,7 @@ seg = emptySeg();  note = '';  tabs = [];
 f = splitsFile(logFile);
 if ~isfile(f), return; end
 try
-    J = jsondecode(fileread(f));
+    J = jsondecode(fileread(f, 'Encoding', 'UTF-8'));
     if isfield(J, 'runs') && ~isempty(J.runs)
         R = J.runs;  if iscell(R), R = [R{:}]; end
         seg.runs = [[R.start_s]', [R.end_s]'];
