@@ -16,10 +16,6 @@ if isempty(run) || run.r ~= r
     run = struct('r', r, 'lim', [], 'clim', []);
     if ~isempty(jj)
         run.lim = [pctile(x, 1), pctile(x, 99), pctile(y, 1), pctile(y, 99)];
-        if isfinite(res.runLineXY(r, 1))           % the run's lap line
-            P = reshape(res.runLineXY(r, :), 2, 2)';
-            run.lim = [min([run.lim(1); P(:, 1)]), max([run.lim(2); P(:, 1)]), min([run.lim(3); P(:, 2)]), max([run.lim(4); P(:, 2)])];
-        end
         pad = max(5, 0.05 * max(run.lim([2 4]) - run.lim([1 3])));
         run.lim = run.lim + pad * [-1 1 -1 1];
         run.clim = [pctile(v, 1), pctile(v, 99)];

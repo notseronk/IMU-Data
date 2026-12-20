@@ -11,7 +11,8 @@ function IMUAnalyser(mf4File)
 % If a group or signal name can't be found (e.g. a different DBC), fix it in
 % the "Channel mapping" table and press Analyse.
 %
-% Needs MATLAB R2020b or newer and the Vehicle Network Toolbox.
+% Needs MATLAB with the Vehicle Network Toolbox (developed and tested on
+% R2026b; older releases haven't been checked).
 % (The Navigation Toolbox is no longer needed: roll/pitch correction is built in.)
 % Set the three "IMU position ... of CoG" settings to report accelerations
 % at the centre of gravity instead of at the IMU (all 0 = no correction).
@@ -896,6 +897,9 @@ end
         S.seg.runs = [res.t(res.runStart), res.t(res.runEnd)];
         S.seg.runName = res.runName(:);
         S.seg.runLine = res.runLine;
+        if isfield(S.seg, 'lapLine')                % an older file's one line: now on the runs that cross it
+            S.seg = rmfield(S.seg, 'lapLine');
+        end
         n = numel(res.runName);
         if seg.manual && numel(seg.group) >= max([res.runUsed; 0])
             S.seg.group = reshape(seg.group(res.runUsed), [], 1);
@@ -1127,7 +1131,7 @@ end
         S.cache = containers.Map();
         S.prep = X.prep;
         S.P = X.P;
-        S.seg = upgradeSeg(X.seg);                   % older sessions: one lap line for every run
+        S.seg = upgradeSeg(X.seg);                   % older sessions: their one lap line, see imuSegment
         S.groupList = X.groupList;
         S.res = [];
         [~, nm, ext] = fileparts(f);
@@ -1547,6 +1551,7 @@ end
         S.view = makeView();
         S.stale = allViews();
         mapState.stale = true;
+        mapState.view = [];                             % the map fits the new runs, not a view zoomed to the old ones
         mapState.picks = mapState.picks + 1;
         pick = mapState.picks;
         if tlState.bars || barView()

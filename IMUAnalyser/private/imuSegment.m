@@ -9,13 +9,12 @@ function res = imuSegment(prep, seg, P)
 %   seg.lapStarts  times (s) a lap starts at (set by Crop; optional)
 %   seg.runLine  each run's start/finish line, one row [lat1 lon1 lat2 lon2]
 %                per row of seg.runs (NaN = none: laps from the gyro heading).
-%                Kept like runName. An older seg.lapLine (one 2 x 2 line for
-%                the whole log) counts for every run: see upgradeSeg.
+%                Kept like runName.
+%   seg.lapLine  (older files and sessions) one 2 x 2 [lat lon; lat lon] line
+%                for the whole log: it becomes the line of the runs that
+%                cross it at least twice, and of no other run.
 if nargin < 2 || isempty(seg)
     seg = struct();
-end
-if isfield(seg, 'lapLine')
-    seg = upgradeSeg(seg);
 end
 notes = {};
 t = prep.t;
@@ -57,7 +56,10 @@ notes{end + 1} = sprintf('Runs: %d, %s', nRuns, runHow);
 
 % lap lines, one per run (NaN = none), kept the same way as the names
 runLine = NaN(nRuns, 4);
-if isfield(seg, 'runLine') && ~isempty(seg.runLine)
+oldLine = isfield(seg, 'lapLine') && numel(seg.lapLine) == 4;
+if oldLine                              % tried on every run; kept below on those that cross it
+    runLine = repmat(reshape(seg.lapLine', 1, 4), nRuns, 1);
+elseif isfield(seg, 'runLine') && ~isempty(seg.runLine)
     given = seg.runLine;
     if strcmp(runHow, 'set by hand') && size(given, 1) >= max([used; 0])
         runLine = given(used, :);
@@ -83,6 +85,12 @@ end
 [lapOf, lapClose, lapDist] = lapClosure(t, v, yaw, laps);
 lapValid = lapIsValid(laps, lapClose, lapDist, P);
 [LAP, ~] = columnIndex();
+if oldLine
+    crossed = ismember((1:nRuns)', laps(laps(:, LAP.src) == 2, LAP.run));
+    runLine(~crossed, :) = NaN;
+    lineXY(~crossed, :) = NaN;
+    notes{end + 1} = sprintf('Lap line from an older file: kept on the %d run(s) that cross it', nnz(crossed));
+end
 byLine = laps(:, LAP.src) == 2;
 if any(byLine)
     notes{end + 1} = sprintf(['Laps cut at the lap line: %d, of which %d are within %g%% of their run''s median ', ...
