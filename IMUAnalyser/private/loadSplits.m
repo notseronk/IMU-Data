@@ -31,8 +31,9 @@ try
         seg.lapStarts = J.lapStarts_s(:);
     end
     if isfield(J, 'lapLine') && numel(J.lapLine) == 2
-        % written before each run had its own lap line: it is every run's
-        seg.runLine = repmat(lineRow(J.lapLine), size(seg.runs, 1), 1);
+        % written before each run had its own lap line: imuSegment gives it
+        % to the runs that cross it
+        seg.lapLine = reshape(lineRow(J.lapLine), 2, 2)';
     end
     if isfield(J, 'handLapTimes') && ~isempty(J.handLapTimes)
         Hd = J.handLapTimes;
@@ -49,6 +50,8 @@ try
     nLine = nnz(isfinite(seg.runLine(:, 1)));
     if nLine > 0
         what{end + 1} = sprintf('lap line (%d runs)', nLine);
+    elseif isfield(seg, 'lapLine')
+        what{end + 1} = 'lap line';
     end
     if ~isempty(seg.hand)
         what{end + 1} = sprintf('%d hand lap times', size(seg.hand, 1));

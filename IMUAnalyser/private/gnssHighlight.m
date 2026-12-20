@@ -3,6 +3,7 @@ function gnssHighlight(h, ax, res, sel, rng, ttl0, keepView)
 % numbers) or tool preview (rng, rows of [start end] logger times),
 % without redrawing the rest (ttl0: title for a preview; keepView: leave the zoom and colour limits). Also re-fits the zoom to what is highlighted,
 % and shows the lap lines of the runs highlighted (of every run when none is).
+% The zoom follows the driving only: a lap line far from it would squeeze it.
 if isempty(h.hi) || ~isvalid(h.hi), return; end
 % samples to draw; first one of each piece
 jj = zeros(1, 0);
@@ -65,7 +66,7 @@ shown = shown(shown > 0);
 if isempty(jj)
     shown = 1:numel(res.runName);
 end
-[L, lineTxt] = drawLines(h.line, ax, res, shown);
+[~, lineTxt] = drawLines(h.line, ax, res, shown);
 % ttl may already be two lines
 if ~isempty(lineTxt)
     ttl = [cellstr(ttl), {lineTxt}];
@@ -74,10 +75,6 @@ if ~isempty(box) && ~keepView
     % 1st-99th percentile, so a few stray fixes far away don't shrink the track
     lo = [pctile(box(:, 1), 1), pctile(box(:, 2), 1)];
     hi = [pctile(box(:, 1), 99), pctile(box(:, 2), 99)];
-    if ~isempty(L)
-        lo = min([lo; L(:, 1:2); L(:, 3:4)]);
-        hi = max([hi; L(:, 1:2); L(:, 3:4)]);
-    end
     pad = max(5, 0.08 * max(hi - lo));
     xlim(ax, [lo(1) - pad, hi(1) + pad]);
     ylim(ax, [lo(2) - pad, hi(2) + pad]);
