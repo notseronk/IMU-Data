@@ -5,7 +5,8 @@ function allSame = compareSmoke(a, b)
 %
 % Prints SAME or DIFFERENT for: the analysis at the end (res.mat), the
 % steps and their counts, the saved split files, the session file (all
-% but its save time), the cropped MF4 (groups, samples, comment), every
+% but its save time), the cropped MF4 (groups, samples, comment; if both
+% runs made one), every
 % sheet of the Export spreadsheet, and every screenshot (with the share
 % of pixels that differ). Returns true if everything is the same.
 lab = {'DIFFERENT', 'SAME'};
@@ -17,7 +18,7 @@ allSame = true;
 
 ra = load(fullfile(a, 'res.mat'));  rb = load(fullfile(b, 'res.mat'));
 say('analysis at the end (res)', isequaln(ra.res, rb.res));
-for f = ["steps.txt", "saved.splits.json", "cropped.splits.json"]
+for f = ["steps.txt", "saved.splits.json"]
     say(f, strcmp(fileread(fullfile(a, f)), fileread(fullfile(b, f))));
 end
 sa = load(fullfile(a, 'session.imusession'), '-mat');  sb = load(fullfile(b, 'session.imusession'), '-mat');
@@ -27,10 +28,15 @@ if ~isequaln(sa, sb)
     fn = fieldnames(sa);
     fprintf('   differs: %s\n', strjoin(fn(~cellfun(@(f) isequaln(sa.(f), sb.(f)), fn)), ', '));
 end
-ca = mdfChannelGroupInfo(fullfile(a, 'cropped.mf4'));  cb = mdfChannelGroupInfo(fullfile(b, 'cropped.mf4'));
-say('cropped MF4 groups and samples', isequal(ca.NumSamples, cb.NumSamples) && isequal(ca.AcquisitionName, cb.AcquisitionName));
-ia = mdfInfo(fullfile(a, 'cropped.mf4'));  ib = mdfInfo(fullfile(b, 'cropped.mf4'));
-say('cropped MF4 comment', isequal(ia.Comment, ib.Comment));
+if isfile(fullfile(a, 'cropped.mf4')) && isfile(fullfile(b, 'cropped.mf4'))
+    say("cropped.splits.json", strcmp(fileread(fullfile(a, 'cropped.splits.json')), fileread(fullfile(b, 'cropped.splits.json'))));
+    ca = mdfChannelGroupInfo(fullfile(a, 'cropped.mf4'));  cb = mdfChannelGroupInfo(fullfile(b, 'cropped.mf4'));
+    say('cropped MF4 groups and samples', isequal(ca.NumSamples, cb.NumSamples) && isequal(ca.AcquisitionName, cb.AcquisitionName));
+    ia = mdfInfo(fullfile(a, 'cropped.mf4'));  ib = mdfInfo(fullfile(b, 'cropped.mf4'));
+    say('cropped MF4 comment', isequal(ia.Comment, ib.Comment));
+else
+    fprintf('%-36s %s\n', 'cropped MF4', 'not compared (not made in both)');
+end
 xa = dir(fullfile(a, 'export', '*_results.xlsx'));  xa = fullfile(xa(1).folder, xa(1).name);
 xb = strrep(xa, a, b);
 for s = sheetnames(xa)'

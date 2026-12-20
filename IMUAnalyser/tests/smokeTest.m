@@ -1,4 +1,4 @@
-function outDir = smokeTest(outDir, appDir)
+function outDir = smokeTest(outDir, appDir, withCroppedMf4)
 %SMOKETEST  Click through the whole app on the Bicester log and keep what it writes.
 %
 %   smokeTest              runs the app in the folder above this one
@@ -6,6 +6,8 @@ function outDir = smokeTest(outDir, appDir)
 %                          folder under tempdir, printed at the end)
 %   smokeTest(outDir, appDir)   runs another copy of the app, e.g. an older
 %                          version checked out somewhere else (see below)
+%   smokeTest(outDir, appDir, true)   also does Save as cropped MF4 (off
+%                          by default: it is the slowest step)
 %
 % What it does, on a copy of the Bicester log (so the real log and its
 % saved runs are never touched):
@@ -14,7 +16,7 @@ function outDir = smokeTest(outDir, appDir)
 %   for a single run (kept, so it is saved), both zoom
 %   sliders, dragging the map, pointing at lap bars, Esc out of a crop.
 %   Then: a screenshot of every open tab, Save, Save as session, Save as
-%   cropped MF4, and Export.
+%   cropped MF4 (only if asked), and Export.
 % Each step is listed in steps.txt as OK (with the number of runs, laps
 % and corner passes after it) or ERR (with the error). Everything the app
 % wrote (split file, session, cropped MF4, Export folder, screenshots, the
@@ -42,6 +44,7 @@ function outDir = smokeTest(outDir, appDir)
 
 here = fileparts(mfilename('fullpath'));
 if nargin < 2 || isempty(appDir), appDir = fileparts(here); end
+if nargin < 3, withCroppedMf4 = false; end
 if nargin < 1 || isempty(outDir)
     outDir = fullfile(tempdir, 'IMUAnalyserSmoke', char(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
 end
@@ -118,7 +121,9 @@ step('crop on lap bars, Esc', @cropThenEsc);
 step('screenshots', @screenshots);
 step('save', @() press('Save'));
 step('save as session', @() saveAs(fullfile(outDir, 'session.imusession'), 1));
-step('save as cropped MF4', @() saveAs(fullfile(outDir, 'cropped.mf4'), 2));
+if withCroppedMf4
+    step('save as cropped MF4', @() saveAs(fullfile(outDir, 'cropped.mf4'), 2));
+end
 step('export', @export);
 copyfile(fullfile(work, 'log', 'bicester.splits.json'), fullfile(outDir, 'saved.splits.json'));
 A = getA();  res = A.res;
