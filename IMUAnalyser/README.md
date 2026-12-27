@@ -19,7 +19,8 @@ A changed log, channel mapping or setting is prepared afresh automatically.
 
 ## Using it
 **Left panel** (laid out like MATLAB's Tire Manager): the file, then the
-**session tree**: the log and its runs. Select one run, several (Ctrl/Shift-click),
+**session tree**: the log and its runs, each with its times, laps and best lap (if it has
+any) and top GNSS speed (the Runs sheet of Export has the inverter's too). Select one run, several (Ctrl/Shift-click),
 a split group, or the log itself (whole session); **every tab shows only what is
 selected**. Below it: **Analyse**, **Settings…** (channel mapping found by CAN ID,
 speed source, lateral-g method, thresholds: see [Settings](#settings)), **Pop out plot**,

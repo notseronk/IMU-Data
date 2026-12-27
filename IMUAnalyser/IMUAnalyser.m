@@ -1480,14 +1480,19 @@ end
     end
 
     function txt = runNodeText(q)
-        % Run q's line in the session tree: name, times, laps, best lap
+        % Run q's line in the session tree: name, times, laps and best lap
+        % (if it has any), top GNSS speed (wheelspin can't raise it)
         res = S.res;
         inRun = res.laps(:, LAP.run) == q;
-        txt = sprintf('%s   %s-%s   %d laps', res.runName{q}, clockStr(res, res.t(res.runStart(q))), ...
-            clockStr(res, res.t(res.runEnd(q))), nnz(inRun));
-        if res.bestLap(q) > 0
-            txt = sprintf('%s, best %.2f s', txt, res.laps(inRun & res.laps(:, LAP.num) == res.bestLap(q), LAP.time));
+        txt = sprintf('%s   %s-%s   ', res.runName{q}, clockStr(res, res.t(res.runStart(q))), ...
+            clockStr(res, res.t(res.runEnd(q))));
+        if any(inRun)
+            txt = sprintf('%s%d laps, ', txt, nnz(inRun));
         end
+        if res.bestLap(q) > 0
+            txt = sprintf('%sbest %.2f s, ', txt, res.laps(inRun & res.laps(:, LAP.num) == res.bestLap(q), LAP.time));
+        end
+        txt = sprintf('%stop %.1f km/h', txt, max(res.vG(res.runStart(q):res.runEnd(q))) * 3.6);
     end
 
     function selectTreeNodes()
