@@ -248,6 +248,8 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         assert(startsWith(ax.XLabel.String, 'Distance since 30 km/h'), 'Start at a speed did not take effect');
         tbl = findall(tb, 'Type', 'uitable');
         assert(size(tbl.Data, 1) == 2, 'The table should have a row per probe');
+        tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
+        pick(2);                               % as before this step, so Export can be compared with older versions
     end
 
     % ---- helpers ---------------------------------------------------------
