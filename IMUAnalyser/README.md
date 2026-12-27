@@ -26,7 +26,7 @@ speed source, lateral-g method, thresholds: see [Settings](#settings)), **Pop ou
 **Export…** (the plots on the open tabs as PNG, with the Track map tab open each run's track
 map whole and on its best lap, and one Excel file
 with sheets Runs, Corners, All corner passes, Filtered corner passes (if the Corners
-tab is filtered), Laps and Log, for the current selection). Grey bars can be dragged
+tab is filtered), Laps, Log and one per plot tab with probes, for the current selection). Grey bars can be dragged
 to resize panels.
 
 **Open… / Save / Save as…** (next to the file name):
@@ -58,7 +58,7 @@ to resize panels.
 | Overview & runs | Lap times or speed (GNSS, inverter or both) over the session (**Show** dropdown above the timeline; selected runs highlighted) + GNSS map, and the run tools. **Crop** / **Split** (one run) and **Add run** open a preview: drag the orange lines, click split points (right-click removes one) or split at stops longer than N s, or type times; nothing changes until **Apply** (Esc cancels). **Merge** / **Delete** act on the selection. **Undo** / **Redo** (Ctrl+Z / Ctrl+Y) step back and forward through edits to the runs, names, lap line and hand lap times (the last 50; not settings or plot tabs; opening another file clears them). **Keep original** makes a split run a group in the tree (merge the group to undo). Type a name to rename the selected run or group. **Draw lap line** on the map to cut laps at a start/finish line: it is for the selected runs, or every run if the whole session is selected, and each run keeps its own (so runs on different layouts can have different lines). **Clear lap line** removes it from the selected runs (or all). A run that doesn't cross its line twice keeps its gyro laps, and the Log tab names it. The map shows the lap lines of the runs on show. Scroll on the timeline to zoom, or use the upright sliders beside the timeline and the map (up = closer); when zoomed, drag the bar under it to move along the log (**Whole log**, above the timeline, zooms out). On the map the selected runs are coloured by speed (purple slow, yellow fast) with a green dot at the start and arrows for the direction; untick **Other runs** to hide the rest. Drag the grey bar between the timeline and the map to resize them. With **Lap times** chosen in that dropdown (the default), selected runs that have laps show as one bar per lap instead of the speed (height = lap time, orange = mis-cut, the x axis is still time) and the map shows one lap at a time, with the run's other laps faint behind it: point at a bar to see that lap. **Crop** then goes from lap to lap. On the speed view the map shows the 20 s inside the end moved last. **Trim to driving** and **Whole laps** place both ends for you. A cropped run keeps its lap cuts where they were (`lapStarts_s` in the splits file). On the speed view, **One lap at a time** (above the map, ticked by default) does the same for the selected runs' laps: point at a lap and the map shows just that lap, with a white band over it on the timeline; untick it to see the runs whole. Hover the timeline to see the car on the map; drag the map to move it, scroll to zoom, double-click to fit. A view you zoomed or dragged to is kept while you point at laps of the same runs; choosing other runs fits the map to them again. A new log starts as one run per stretch the logger was recording (nothing is split at stops: use Split → "At stops longer than"); deleting `<log>.splits.json` goes back to that |
 | Corners | Every corner pass in the selected runs, or a summary per corner (medians); filter by run, corner, direction, radius, apex speed, peak g, or tick "Valid laps only" |
 | Log | Calibration and data-quality checks: **read this first** |
-| Plot tabs | Your own plots, as many as you like. Start one from the **+** tab, then choose the run and x axis (time, distance or any channel) and tick one or more channels for y. Two units share one plot with left and right y axes, or pick *A panel per unit* for stacked plots that zoom together (always used for three or more units). Lines against time/distance, dots otherwise, unless you set the style. Each plot keeps the run it was made with, whatever is selected in the tree, and it is saved with the log. *Runs selected in the tree now* overlays those runs and keeps them; *Follow the session tree* makes the plot change with the selection. **Lap** shows the whole run, all its laps overlaid, its best lap or any one lap; with several runs, all laps or the best lap of each. Time and distance count from the start of the run, or of the lap when laps are shown. Dashed lines = lap cuts (grey = mis-cut). Closing a plot tab discards it |
+| Plot tabs | Your own plots, as many as you like. Start one from the **+** tab, then choose the run and x axis (time, distance or any channel) and tick one or more channels for y. Two units share one plot with left and right y axes, or pick *A panel per unit* for stacked plots that zoom together (always used for three or more units). Lines against time/distance, dots otherwise, unless you set the style. Each plot keeps the run it was made with, whatever is selected in the tree, and it is saved with the log. *Runs selected in the tree now* overlays those runs and keeps them; *Follow the session tree* makes the plot change with the selection. **Lap** shows the whole run, all its laps overlaid, its best lap or any one lap; with several runs, all laps or the best lap of each. Time and distance count from the start of the run, or of the lap when laps are shown. Dashed lines = lap cuts (grey = mis-cut). **Start** sets where time and distance count from for whole runs: the run's start (crop the run to move it) or reaching a speed you type; runs that never reach it are left out. **Probe** reads every curve at chosen points of the x axis (see *Probes* below). Closing a plot tab discards it |
 
 **Choosing tabs.** *Overview & runs* and *Log* are always open. Open the rest from the
 **+** tab; close one with its ✕ (closed views keep their settings). The
@@ -66,7 +66,22 @@ open tabs are remembered for the next start, and stored with the log by **Save**
 **Save as…**; a log with none stored uses the tabs already open. **Export** saves the
 plots on the open tabs; the Excel file always has every table.
 
-Click any plot point for a data tip with its details (run, lap, time, g, speed…).
+**Probes** (plot tabs, with time, distance or a speed on the x axis). Tick **Probe**, then
+click the plot to add a probe, drag it to move it and right-click it to remove it, or type
+positions such as `25, 50, 75`; **Clear** removes them all. A table under the plot gives,
+for each run or lap, the time and distance there, the gap to the one chosen in **Gaps to**,
+and every ticked channel. For acceleration runs: crop each to its launch, select them in
+the tree, choose *Runs selected in the tree now* under **Run**, and distance as the x axis.
+- Values are read from the full 100 Hz data, interpolated between samples. A speed is
+  read where it is *first reached*; a dash means the run never gets there.
+- Times count from **Start**. If a run reaches a **Start** speed several times, the one
+  that leads to the highest speed is used.
+- Distance is the analysis speed integrated (wheel speed by default), so wheelspin makes
+  a distance come up too early.
+- Probes are kept with the plot (Save, session, next start), drawn in its PNG, and
+  exported as a sheet each. While Probe is on, clicking adds a probe instead of a data tip.
+
+Click any other plot point for a data tip with its details (run, lap, time, g, speed…).
 
 ## How the data is processed
 1. **Read** only GNSS speed + UTC (0xD2/0xD3), accel (0xD4), gyro (0xD5), motor RPM
@@ -175,7 +190,7 @@ The defaults match the August 2025 report.
 | Laps closing on themselves | 171 of 185 within 5 m (typically 1–2 m) |
 | IMU mounting found from data (2025) | ≈19°, vs 18.6° measured in the August report |
 | 2025 combined MF4 | Identical to the source data; all 12.2 M undecoded frames kept |
-| Regression test | `runtests('IMUAnalyserTest')` from this folder (1-3 minutes): opens the Bicester, dry and wet logs and checks runs, laps, corner passes, best lap, grip ceiling and roll gradient are unchanged. Run it after changing any calculation |
+| Regression test | `runtests('IMUAnalyserTest')` from this folder (1-3 minutes): opens the Bicester, dry and wet logs and checks runs, laps, corner passes, best lap, grip ceiling and roll gradient are unchanged. Also checks start speeds and probes on made-up data with known answers. Run it after changing any calculation |
 | Smoke test | `tests/smokeTest` (about 2.5 minutes; 4 with the cropped MF4): clicks through every Overview & runs tool, Save, Save as session and Export (the slow Save as cropped MF4 too with `smokeTest([], [], true)`) on a copy of the Bicester log and keeps everything written. Run it on two versions and `compareSmoke` says what changed; `help smokeTest` shows how |
 | Code | Code Analyzer clean; `IMUAnalyser.m` (window and callbacks, in numbered parts listed in its header) + `private/` (analysis, tables, plots, file reading and writing, helpers: one function per file) |
 

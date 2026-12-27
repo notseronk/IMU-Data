@@ -103,13 +103,7 @@ function d = runDistance(res, r, jj)
 % Distance driven since the start of run r (analysis speed integrated; time
 % the logger was off adds nothing), at samples jj ([] = every sample)
 ii = res.runStart(r):res.runEnd(r);
-v = res.v(ii);
-v = v(:);
-v(~isfinite(v)) = 0;
-dt = diff(res.t(ii));
-dt = dt(:);
-dt(dt > 1) = 0;
-d = [0; cumsum(dt .* (v(1:end - 1) + v(2:end)) / 2)];
+d = distanceAlong(res, ii);
 if ~isempty(jj)
     d = d(jj - ii(1) + 1);
 end

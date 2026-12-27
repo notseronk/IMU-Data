@@ -8,7 +8,8 @@ function [tl, axs] = plotXY(parent, res, r, cfg, laps)
 % laps = the lap number to show of each run in r (0 or omitted = whole run,
 % -1 = every lap, overlaid).
 % Time/distance into run then becomes into lap; of several runs, those
-% without a lap to show are left out.
+% without a lap to show are left out. Whole runs start at cfg.start (see
+% runZero); those that never reach it are left out, and the title says so.
 runs = r(:)';
 if isequal(r, 0)
     runs = 1:numel(res.runName);
@@ -26,11 +27,22 @@ elseif any(laps > 0)
     laps = laps(laps > 0);
     cfg.x = regexprep(cfg.x, {'^tRunS$', '^dRun$'}, {'tLap', 'dLap'});
 end
+zero = NaN(size(runs));                                % whole runs: the sample they start at
+missing = '';
+if ~every && ~any(laps > 0) && all(runs >= 1 & runs <= numel(res.runName))
+    zero = arrayfun(@(r) runZero(res, r, cfg.start), runs);
+    missing = strjoin(res.runName(runs(isnan(zero))), ', ');
+    runs = runs(~isnan(zero));
+    laps = laps(~isnan(zero));
+    zero = zero(~isnan(zero));
+end
 [~, ~, yItems, yKeys] = plotTabItems(res);
 y = cfg.y(ismember(cfg.y, yKeys));                % only what this log has
 msg = '';
 if every && isempty(runs)
     msg = 'No laps here: pick a run with laps, or "Whole run" under Lap';
+elseif isempty(runs) && ~isempty(missing)
+    msg = sprintf('%g km/h is never reached from below in %s.', cfg.start, missing);
 elseif isempty(runs) || any(runs < 1 | runs > numel(res.runName))
     msg = 'No runs selected';
 elseif isempty(cfg.y)
@@ -123,13 +135,20 @@ step = max(10, ceil(sum(res.runEnd(runs) - res.runStart(runs) + 1) / 60000));   
 for q = 1:nR
     rr = runs(q);
     jj = (res.runStart(rr):step:res.runEnd(rr))';
+    if ~isnan(zero(q))                                 % whole run, from its start
+        jj = (zero(q):step:res.runEnd(rr))';
+    end
     if laps(q) > 0                                     % one lap: every sample
         jj = (res.runStart(rr):res.runEnd(rr))';
         jj = jj(res.lapOf(jj) == laps(q));
     elseif every
         jj = jj(res.lapOf(jj) > 0);
     end
-    [x, xl] = channelValues(res, cfg.x, jj, rr);
+    if ~isnan(zero(q)) && ~strcmp(cfg.start, 'run') && ismember(cfg.x, {'tRunS', 'dRun'})
+        [x, xl] = fromStart(res, cfg, jj);
+    else
+        [x, xl] = channelValues(res, cfg.x, jj, rr);
+    end
     % gaps: leave a NaN row where the logger was off or a new lap starts
     cut = diff(res.t(jj)) > 1 + step / res.fs;
     if every
@@ -215,8 +234,12 @@ xCut = zeros(0, 1);
 labels = strings(0, 1);
 grey = zeros(0, 1);
 if nR == 1 && ismember(cfg.x, {'tRunS', 'dRun'}) && ~isempty(rows)
-    xc = channelValues(res, cfg.x, res.laps(rows, LAP.startIdx), runs);
-    xEnd = channelValues(res, cfg.x, res.laps(rows(end), LAP.endIdx), runs);
+    x0 = 0;                                            % a later start shifts them
+    if ~isnan(zero) && zero > res.runStart(runs)
+        x0 = channelValues(res, cfg.x, zero, runs);
+    end
+    xc = channelValues(res, cfg.x, res.laps(rows, LAP.startIdx), runs) - x0;
+    xEnd = channelValues(res, cfg.x, res.laps(rows(end), LAP.endIdx), runs) - x0;
     ok = res.lapValid(rows);
     ok = ok(:);
     xCut = [xc(:); xEnd];
@@ -266,8 +289,24 @@ if nR > 1
 elseif every
     ttl = [ttl ', all laps'];
 end
+if ~isempty(missing)
+    ttl = sprintf('%s (left out, never up to %g km/h: %s)', ttl, cfg.start, missing);
+end
 title(axs(1), sprintf('%s - %s', cfg.title, ttl), 'FontWeight', 'normal', 'Interpreter', 'none');
 setappdata(parent, 'plotXY', struct('axSig', {axSig}, 'lineSig', {lineSig}, 'tl', tl, 'axs', axs, 'hs', hs, 'cuts', {cuts}));
+end
+
+function [x, xl] = fromStart(res, cfg, jj)
+% Time or distance counted from the first of samples jj (see runZero), not
+% from the start of the run
+if strcmp(cfg.x, 'tRunS')
+    x = reshape(res.t(jj) - res.t(jj(1)), [], 1);
+    xl = sprintf('Time since %g km/h (s)', cfg.start);
+else
+    d = distanceAlong(res, jj(1):jj(end));
+    x = d(jj - jj(1) + 1);
+    xl = sprintf('Distance since %g km/h (m)', cfg.start);
+end
 end
 
 function tl = startOver(parent)

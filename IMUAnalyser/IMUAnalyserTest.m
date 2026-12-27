@@ -61,6 +61,47 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             testCase.verifyNumElements(oneRun, 1);
             testCase.verifyEqual(max(oneRun.YData), 2 * 3.6, 'AbsTol', 1e-9);      % run 2 is at 2 m/s
         end
+
+        function startSpeedIsTheOneThatGoesFastest(testCase)
+            % Run 1 creeps to 4 m/s, stops, then goes at 3 m/s^2 from 20 s
+            res = madeUpLaunch();
+            testCase.verifyEqual(res.t(runZero(res, 1, 0.36)), 20 + 0.1 / 3, 'AbsTol', 0.011);   % 0.36 km/h = 0.1 m/s
+            testCase.verifyEqual(res.t(runZero(res, 1, 36)), 20 + 10 / 3, 'AbsTol', 0.011);
+            testCase.verifyEqual(runZero(res, 1, 'run'), 1);
+            testCase.verifyEqual(runZero(res, 1, 200), NaN);             % never that fast
+            testCase.verifyEqual(runZero(res, 2, 0.36), NaN);            % run 2 is above it all the way
+        end
+
+        function probesReadConstantAcceleration(testCase)
+            % From rest at 3 m/s^2: time to d is sqrt(2 d / 3), speed sqrt(2 * 3 * d)
+            res = madeUpLaunch();
+            cfg = plotTabCfg(struct('x', 'dRun', 'y', {{'speed'}}, 'start', 0.36, 'probes', struct('d', [25 50 5000])));
+            C = plotCurves(res, 1, 0, cfg.start);
+            T = probeTable(res, C, cfg, 1);
+            testCase.verifyEqual(T.('Time (s)')(1:2), sqrt(2 * [25; 50] / 3), 'AbsTol', 0.05);     % 0 is at 0.1 m/s, not 0
+            testCase.verifyEqual(T{1:2, end}, 3.6 * sqrt(6 * [25; 50]), 'RelTol', 1e-3);
+            testCase.verifyTrue(isnan(T.('Time (s)')(3)));               % never gets that far
+
+            cfg.x = 'speed';
+            cfg.probes.v = 36;
+            T = probeTable(res, C, cfg, 1);
+            testCase.verifyEqual(T.('Time (s)'), 10 / 3, 'AbsTol', 0.05);
+            testCase.verifyEqual(T.('Distance (m)'), 50 / 3, 'AbsTol', 0.05);
+        end
+
+        function probesAreKeptWhenSaved(testCase)
+            % Through JSON, as in the splits file: one, several and no probes
+            for at = {25, [25 50 75], zeros(1, 0)}
+                cfg = plotTabCfg(struct('start', 20, 'probeOn', true, 'probes', struct('d', at{1})));
+                testCase.verifyEqual(plotTabCfg(jsondecode(jsonencode(cfg))), cfg);
+            end
+            cfg = plotTabCfg(struct('start', 30));
+            testCase.verifyEqual(plotTabCfg(jsondecode(jsonencode(cfg))).start, 30);
+            [at, ok] = parseProbes('75, 25; 50 25');
+            testCase.verifyEqual({at, ok}, {[25 50 75], true});
+            [~, ok] = parseProbes('25, abc');
+            testCase.verifyFalse(ok);
+        end
     end
 end
 
@@ -89,6 +130,18 @@ res = struct('t', (0:3 * n - 1)' / 100, 'fs', 100, 'v', run, 'vG', run, 'vInv', 
     'R', z, 'roll', z, 'pitch', z, 'runSel', run, 'lapOf', zeros(3 * n, 1), 'runStart', [1; n + 1; 2 * n + 1], ...
     'runEnd', [n; 2 * n; 3 * n], 'runName', {{'A'; 'B'; 'C'}}, 'laps', zeros(0, 20), 'lapValid', false(0, 1), ...
     'clockOK', false, 'clockOff', 0);
+end
+
+function res = madeUpLaunch()
+% Made-up results. Run 1: parked, creeps to 4 m/s and stops, launches at
+% 3 m/s^2 at 20 s up to 21 m/s, brakes to a stop. Run 2: rolls at 5-15 m/s.
+t = (0:0.01:60)';
+v = interp1([0 5 7 9 20 27 34 40 45 50 60], [0 0 4 0 0 21 0 0 5 15 5], t);
+v(t > 40 & t < 45) = 5;
+n = numel(t);
+z = NaN(n, 1);
+res = struct('t', t, 'fs', 100, 'v', v, 'vG', v, 'vInv', z, 'lonG', z, 'latG', z, 'lapOf', zeros(n, 1), ...
+    'runStart', [1; find(t >= 45, 1)], 'runEnd', [find(t >= 38, 1); n], 'runName', {{'A'; 'B'}}, 'laps', zeros(0, 20));
 end
 
 function k = keyNumbers(res)

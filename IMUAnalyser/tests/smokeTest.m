@@ -124,7 +124,10 @@ step('save as session', @() saveAs(fullfile(outDir, 'session.imusession'), 1));
 if withCroppedMf4
     step('save as cropped MF4', @() saveAs(fullfile(outDir, 'cropped.mf4'), 2));
 end
-step('export', @export);
+if isfile(fullfile(appDir, 'private', 'probeTable.m'))      % (not in versions before the probes)
+    step('probes on a plot tab', @probes);
+end
+step('export', @export);          % last: its message stays open and blocks clicks
 copyfile(fullfile(work, 'log', 'bicester.splits.json'), fullfile(outDir, 'saved.splits.json'));
 A = getA();  res = A.res;
 save(fullfile(outDir, 'res.mat'), 'res');
@@ -212,6 +215,39 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
     end
     function export()
         SMOKE_ANSWERS.dir = fullfile(outDir, 'export');  mkdir(SMOKE_ANSWERS.dir);  press('Export...');
+    end
+
+    function probes()
+        % type, click, drag and remove probes on a new plot of speed against distance
+        pick(1);  press('Laps overlaid');  drawnow;
+        tg = findall(fig, 'Type', 'uitabgroup');
+        [~, k] = max(arrayfun(@(g) numel(g.Children), tg));
+        tb = tg(k).SelectedTab;
+        dd = findall(tb, 'Type', 'uidropdown');
+        lap = dd(arrayfun(@(q) any(strcmp(q.Items, 'Whole run')), dd));
+        lap.Value = 0;  lap.ValueChangedFcn(lap, []);
+        box = findall(tb, 'Type', 'uicheckbox', 'Text', 'Probe');
+        box.Value = true;  box.ValueChangedFcn(box, []);  drawnow;
+        ed = findall(tb, 'Type', 'uieditfield');
+        ed = ed(arrayfun(@(q) startsWith(q.Placeholder, 'e.g. 25'), ed));
+        ax = findall(tb, 'Type', 'axes');
+        ed.Value = sprintf('%.1f, %.1f', [0.1 0.3] * ax.XLim(2));  ed.ValueChangedFcn(ed, []);  drawnow;
+        tc.press(ax, at(ax, 0.5, 0.5));
+        assert(numel(str2num(ed.Value)) == 3, 'A click did not add a probe'); %#ok<ST2NM>
+        was = str2num(ed.Value); %#ok<ST2NM>
+        tc.drag(ax, [was(3), mean(ax.YLim)], at(ax, 0.8, 0.5));
+        now = str2num(ed.Value); %#ok<ST2NM>
+        assert(numel(now) == 3 && now(3) > was(3), 'Dragging did not move the probe');
+        tc.press(ax, [now(3), mean(ax.YLim)], 'SelectionType', 'alt');
+        assert(numel(str2num(ed.Value)) == 2, 'A right click did not remove the probe'); %#ok<ST2NM>
+        start = dd(arrayfun(@(q) isequal(q.ItemsData, {'run', 'speed'}), dd));
+        kmh = findall(start.Parent, 'Type', 'uinumericeditfield');
+        kmh.Value = 30;
+        start.Value = 'speed';  start.ValueChangedFcn(start, []);  drawnow;
+        ax = findall(tb, 'Type', 'axes');
+        assert(startsWith(ax.XLabel.String, 'Distance since 30 km/h'), 'Start at a speed did not take effect');
+        tbl = findall(tb, 'Type', 'uitable');
+        assert(size(tbl.Data, 1) == 2, 'The table should have a row per probe');
     end
 
     % ---- helpers ---------------------------------------------------------
