@@ -75,14 +75,14 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
         function probesReadConstantAcceleration(testCase)
             % From rest at 3 m/s^2: time to d is sqrt(2 d / 3), speed sqrt(2 * 3 * d)
             res = madeUpLaunch();
-            cfg = plotTabCfg(struct('x', 'dRun', 'y', {{'speed'}}, 'start', 0.36, 'probes', struct('d', [25 50 5000])));
+            cfg = plotTabCfg(struct('x', 'dRun', 'y', {{'inv'}}, 'start', 0.36, 'probes', struct('d', [25 50 5000])));
             C = plotCurves(res, 1, 0, cfg.start);
             T = probeTable(res, C, cfg, 1);
             testCase.verifyEqual(T.('Time (s)')(1:2), sqrt(2 * [25; 50] / 3), 'AbsTol', 0.05);     % 0 is at 0.1 m/s, not 0
             testCase.verifyEqual(T{1:2, end}, 3.6 * sqrt(6 * [25; 50]), 'RelTol', 1e-3);
             testCase.verifyTrue(isnan(T.('Time (s)')(3)));               % never gets that far
 
-            cfg.x = 'speed';
+            cfg.x = 'inv';
             cfg.probes.v = 36;
             T = probeTable(res, C, cfg, 1);
             testCase.verifyEqual(T.('Time (s)'), 10 / 3, 'AbsTol', 0.05);
@@ -95,6 +95,8 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
                 cfg = plotTabCfg(struct('start', 20, 'probeOn', true, 'probes', struct('d', at{1})));
                 testCase.verifyEqual(plotTabCfg(jsondecode(jsonencode(cfg))), cfg);
             end
+            cfg = plotTabCfg(struct('x', 'speed', 'y', {{'speed', 'inv', 'lat'}}));      % 'speed': a channel no longer listed
+            testCase.verifyEqual({cfg.x, cfg.y}, {'inv', {'inv', 'lat'}});
             cfg = plotTabCfg(struct('start', 30));
             testCase.verifyEqual(plotTabCfg(jsondecode(jsonencode(cfg))).start, 30);
             [at, ok] = parseProbes('75, 25; 50 25');
@@ -140,7 +142,7 @@ v = interp1([0 5 7 9 20 27 34 40 45 50 60], [0 0 4 0 0 21 0 0 5 15 5], t);
 v(t > 40 & t < 45) = 5;
 n = numel(t);
 z = NaN(n, 1);
-res = struct('t', t, 'fs', 100, 'v', v, 'vG', v, 'vInv', z, 'lonG', z, 'latG', z, 'lapOf', zeros(n, 1), ...
+res = struct('t', t, 'fs', 100, 'v', v, 'vG', v, 'vInv', v, 'lonG', z, 'latG', z, 'lapOf', zeros(n, 1), ...
     'runStart', [1; find(t >= 45, 1)], 'runEnd', [find(t >= 38, 1); n], 'runName', {{'A'; 'B'}}, 'laps', zeros(0, 20));
 end
 

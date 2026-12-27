@@ -50,7 +50,7 @@ to resize panels.
 
 | Tab | Shows |
 |---|---|
-| Track map | Any run, whole (default) or one of its laps, drawn from GNSS position (from wheel speed + gyro heading only for a log without GNSS position). **Colour by** picks what the colour shows: lateral g (absolute or signed), long g, combined g, vertical g, speed (analysis, GNSS, inverter), wheel slip (inverter − GNSS), corner radius, yaw rate, roll, pitch, throttle, brake, steering, lap number or time into run. Every apex dotted, named corners labelled (median radius · speed); untick **Turn markers** to hide both |
+| Track map | Any run, whole (default) or one of its laps, drawn from GNSS position (from wheel speed + gyro heading only for a log without GNSS position). **Colour by** picks what the colour shows: lateral g (absolute or signed), long g, combined g, vertical g, speed (GNSS, inverter), wheel slip (inverter − GNSS), corner radius, yaw rate, roll, pitch, throttle, brake, steering, lap number or time into run. Every apex dotted, named corners labelled (median radius · speed); untick **Turn markers** to hide both |
 | Lat g vs radius | Cornering samples + 95th-percentile grip envelope |
 | Apex speed | Speed at each corner's tightest point vs radius; hairpins highlighted |
 | g-g & roll | Braking vs cornering g; body roll vs lateral g (roll gradient). **Compare selected runs** (default) gives each selected run its own colour and 95th-percentile outline, with its brake / accel / lateral limits in the legend; **All selected runs combined** draws them as one cloud. Selecting groups in the tree compares each group as one item (e.g. Skidpad 12psi vs 10psi, each with its LH + RH runs together); selecting a single group compares its runs. The roll plot follows the same choice: each run gets its own colour and fitted roll gradient in the legend; a run that corners only one way (e.g. a skidpad) is fitted through the roll zero from the whole log and drawn dashed. **Outlines only** hides the dots on both plots |
@@ -76,7 +76,7 @@ the tree, choose *Runs selected in the tree now* under **Run**, and distance as 
   read where it is *first reached*; a dash means the run never gets there.
 - Times count from **Start**. If a run reaches a **Start** speed several times, the one
   that leads to the highest speed is used.
-- Distance is the analysis speed integrated (wheel speed by default), so wheelspin makes
+- Distance is the speed chosen in Settings integrated (wheel speed by default), so wheelspin makes
   a distance come up too early.
 - Probes are kept with the plot (Save, session, next start), drawn in its PNG, and
   exported as a sheet each. While Probe is on, clicking adds a probe instead of a data tip.

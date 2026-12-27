@@ -6,7 +6,6 @@ L = {
     'lon',     'Long g (accel + / brake -)'
     'comb',    'Combined g'
     'vert',    'Vertical g (1 = parked)'
-    'speed',   'Speed (analysis)'
     'gnss',    'GNSS speed'
     'inv',     'Inverter speed'
     'slip',    'Wheel slip (inverter - GNSS)'

@@ -30,6 +30,9 @@ if isfield(c, 'x') && ismember(char(c.x), {'tLap', 'dLap'})      % saved when in
     end
     c.x = strrep(strrep(char(c.x), 'tLap', 'tRunS'), 'dLap', 'dRun');
 end
+if isfield(c, 'x') && strcmp(c.x, 'speed')             % saved when the speed used in the analysis was a channel too
+    c.x = 'inv';
+end
 if isfield(c, 'title') && ~isempty(c.title)
     cfg.title = char(c.title);
 end
@@ -38,6 +41,8 @@ if isfield(c, 'x') && ismember(char(c.x), xKeys)
 end
 if isfield(c, 'y')
     y = cellstr(string(c.y));
+    y(strcmp(y, 'speed')) = {'inv'};
+    y = unique(y, 'stable');
     cfg.y = reshape(y(ismember(y, yKeys)), 1, []);
 end
 if isfield(c, 'layout') && ismember(char(c.layout), {'one', 'stack'})

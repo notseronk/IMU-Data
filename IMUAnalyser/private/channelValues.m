@@ -24,10 +24,6 @@ switch key
         c = hypot(res.latG(jj), res.lonG(jj));
         lbl = 'Combined g';
         unit = 'g';
-    case 'speed'
-        c = res.v(jj) * 3.6;
-        lbl = 'Speed used in the analysis (km/h)';
-        unit = 'km/h';
     case 'gnss'
         c = res.vG(jj) * 3.6;
         lbl = 'GNSS speed (km/h)';

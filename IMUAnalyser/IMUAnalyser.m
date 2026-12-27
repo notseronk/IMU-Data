@@ -473,11 +473,11 @@ VIEWS = {
 PLOTS = {
     'Custom plot',             'Choose any x axis and channels yourself',                   struct()
     'Speed vs time',           'GNSS and inverter speed',                                   struct('x', 'tRunS', 'y', {{'gnss', 'inv'}})
-    'Speed and lateral g',     'Both against time, with a y axis each',                     struct('x', 'tRunS', 'y', {{'speed', 'lat'}})
-    'Laps overlaid',           'Speed against distance into the lap, every lap of a run',   struct('x', 'dRun', 'y', {{'speed'}}, 'lap', 'each')
-    'Driver inputs',           'Throttle, brake and steering with speed',                   struct('x', 'tRunS', 'y', {{'speed', 'thr', 'brk', 'str'}}, 'layout', 'stack')
+    'Speed and lateral g',     'Both against time, with a y axis each',                     struct('x', 'tRunS', 'y', {{'inv', 'lat'}})
+    'Laps overlaid',           'Speed against distance into the lap, every lap of a run',   struct('x', 'dRun', 'y', {{'inv'}}, 'lap', 'each')
+    'Driver inputs',           'Throttle, brake and steering with speed',                   struct('x', 'tRunS', 'y', {{'inv', 'thr', 'brk', 'str'}}, 'layout', 'stack')
     'Wheel slip',              'Inverter minus GNSS speed (GNSS lags, so expect false spikes when speed changes fast)', struct('x', 'tRunS', 'y', {{'slip'}})
-    'Long g vs speed',         'Acceleration and braking at each speed',                    struct('x', 'speed', 'y', {{'lon'}})
+    'Long g vs speed',         'Acceleration and braking at each speed',                    struct('x', 'inv', 'y', {{'lon'}})
     };
 g = uigridlayout(tabNew, [size(VIEWS, 1) + size(PLOTS, 1) + 3, 3], 'Scrollable', 'on');
 g.RowHeight = repmat({30}, 1, size(VIEWS, 1) + size(PLOTS, 1) + 3);  g.ColumnWidth = {190, '1x', 80};
@@ -3854,6 +3854,10 @@ end
         end
         cfg = PLOTS{q, 3};
         cfg.title = PLOTS{q, 1};
+        if ~isempty(S.res) && ~any(isfinite(S.res.vInv)) && isfield(cfg, 'x')     % no inverter data: GNSS speed instead
+            cfg.x = strrep(cfg.x, 'inv', 'gnss');
+            cfg.y = unique(strrep(cfg.y, 'inv', 'gnss'), 'stable');
+        end
         n = 1;
         while ismember(cfg.title, names)
             n = n + 1;

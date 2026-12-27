@@ -9,7 +9,7 @@ switch x
         kind = 't';
     case 'dRun'
         kind = 'd';
-    case {'speed', 'gnss', 'inv'}
+    case {'gnss', 'inv'}
         kind = 'v';
 end
 end
