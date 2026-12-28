@@ -24,10 +24,6 @@ switch key
         c = hypot(res.latG(jj), res.lonG(jj));
         lbl = 'Combined g';
         unit = 'g';
-    case 'speed'
-        c = res.v(jj) * 3.6;
-        lbl = 'Speed used in the analysis (km/h)';
-        unit = 'km/h';
     case 'gnss'
         c = res.vG(jj) * 3.6;
         lbl = 'GNSS speed (km/h)';
@@ -68,6 +64,18 @@ switch key
         c = res.steering(jj);
         lbl = 'Steering (% of full lock, + = right)';
         unit = 'pct';
+    case 'sats'
+        c = res.gnssSats(jj);
+        lbl = 'Satellites';
+        unit = 'sats';
+    case 'hacc'
+        c = res.gnssAcc(jj);
+        lbl = 'GNSS accuracy (m)';
+        unit = 'acc';
+    case 'pdop'
+        c = res.gnssPdop(jj);
+        lbl = 'PDOP';
+        unit = 'pdop';
     case 'lapNo'
         c = res.lapOf(jj);
         c(c == 0) = NaN;
@@ -103,13 +111,7 @@ function d = runDistance(res, r, jj)
 % Distance driven since the start of run r (analysis speed integrated; time
 % the logger was off adds nothing), at samples jj ([] = every sample)
 ii = res.runStart(r):res.runEnd(r);
-v = res.v(ii);
-v = v(:);
-v(~isfinite(v)) = 0;
-dt = diff(res.t(ii));
-dt = dt(:);
-dt(dt > 1) = 0;
-d = [0; cumsum(dt .* (v(1:end - 1) + v(2:end)) / 2)];
+d = distanceAlong(res, ii);
 if ~isempty(jj)
     d = d(jj - ii(1) + 1);
 end

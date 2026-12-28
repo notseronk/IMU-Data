@@ -61,6 +61,95 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             testCase.verifyNumElements(oneRun, 1);
             testCase.verifyEqual(max(oneRun.YData), 2 * 3.6, 'AbsTol', 1e-9);      % run 2 is at 2 m/s
         end
+
+        function peaksAreThePlainHighestAndLowestInView(testCase)
+            % Run 2 (20 s at 2 m/s) with one sample jumping to 9 m/s: found when it
+            % is in view, although the plot skips it; not when zoomed past
+            res = threeRuns();
+            res.vG(3003) = 9;
+            res.vG(3500) = 1;
+            cfg = plotTabCfg(struct('x', 'tRunS', 'y', {{'gnss'}}, 'peaks', 'both'));
+            K = peakLines(res, 2, 0, cfg);
+            t0 = res.t(res.runStart(2));
+            P = peakPoints(K, [0 20]);
+            testCase.verifyEqual([P.max P.xMax P.min P.xMin], ...
+                [9 * 3.6, res.t(3003) - t0, 3.6, res.t(3500) - t0], 'AbsTol', 1e-9);
+            P = peakPoints(K, res.t(3003) - t0 + [0.005 1]);
+            testCase.verifyEqual([P.max P.min], [7.2 7.2], 'AbsTol', 1e-9);
+            P = peakPoints(K, [100 200]);                                % nothing in view
+            testCase.verifyTrue(all(isnan([P.max P.xMax P.min P.xMin])));
+        end
+
+        function peaksChoiceIsKeptWhenSaved(testCase)
+            for w = {'off', 'max', 'min', 'both'}
+                c = plotTabCfg(jsondecode(jsonencode(plotTabCfg(struct('peaks', w{1})))));
+                testCase.verifyEqual(c.peaks, w{1});
+            end
+            testCase.verifyEqual(plotTabCfg(struct('title', 'old')).peaks, 'off');
+            testCase.verifyEqual(plotTabCfg(struct('peaks', 'junk')).peaks, 'off');
+        end
+
+        function startSpeedIsTheOneThatGoesFastest(testCase)
+            % Run 1 creeps to 4 m/s, stops, then goes at 3 m/s^2 from 20 s
+            res = madeUpLaunch();
+            testCase.verifyEqual(res.t(runZero(res, 1, 0.36)), 20 + 0.1 / 3, 'AbsTol', 0.011);   % 0.36 km/h = 0.1 m/s
+            testCase.verifyEqual(res.t(runZero(res, 1, 36)), 20 + 10 / 3, 'AbsTol', 0.011);
+            testCase.verifyEqual(runZero(res, 1, 'run'), 1);
+            testCase.verifyEqual(runZero(res, 1, 200), NaN);             % never that fast
+            testCase.verifyEqual(runZero(res, 2, 0.36), NaN);            % run 2 is above it all the way
+        end
+
+        function probesReadConstantAcceleration(testCase)
+            % From rest at 3 m/s^2: time to d is sqrt(2 d / 3), speed sqrt(2 * 3 * d)
+            res = madeUpLaunch();
+            cfg = plotTabCfg(struct('x', 'dRun', 'y', {{'inv'}}, 'start', 0.36, 'probes', struct('d', [25 50 5000])));
+            C = plotCurves(res, 1, 0, cfg.start);
+            T = probeTable(res, C, cfg, 1);
+            testCase.verifyEqual(T.('Time (s)')(1:2), sqrt(2 * [25; 50] / 3), 'AbsTol', 0.05);     % 0 is at 0.1 m/s, not 0
+            testCase.verifyEqual(T{1:2, end}, 3.6 * sqrt(6 * [25; 50]), 'RelTol', 1e-3);
+            testCase.verifyTrue(isnan(T.('Time (s)')(3)));               % never gets that far
+
+            cfg.x = 'inv';
+            cfg.probes.v = 36;
+            T = probeTable(res, C, cfg, 1);
+            testCase.verifyEqual(T.('Time (s)'), 10 / 3, 'AbsTol', 0.05);
+            testCase.verifyEqual(T.('Distance (m)'), 50 / 3, 'AbsTol', 0.05);
+        end
+
+        function gnssQualityHoldsTheLastValue(testCase)
+            % Values at 0, 0.5 and 5 s: held, but not across the 4.5 s gap; mm become m
+            t = [0; 0.4; 0.6; 3; 5; 6];
+            s = @(d) struct('t', [0; 0.5; 5], 'd', d);
+            [sats, hAcc, pdop] = gnssQuality(struct('sats', s([7; 6; 5]), 'hacc', s([1300; 1400; 4800])), t);
+            testCase.verifyEqual(sats, [7; 7; NaN; NaN; 5; NaN]);
+            testCase.verifyEqual(hAcc, [1.3; 1.3; NaN; NaN; 4.8; NaN], 'AbsTol', 1e-9);
+            testCase.verifyTrue(all(isnan(pdop)));                       % not logged
+        end
+
+        function channelsOfAGroupAreTogether(testCase)
+            [~, ~, items, keys, groups] = plotTabItems([]);
+            testCase.verifyEqual(numel(keys), numel(unique(keys)));
+            testCase.verifyEqual([numel(items), numel(groups)], numel(keys) * [1 1]);
+            g = groups(~strcmp(groups, ''));
+            changes = 1 + nnz(~strcmp(g(1:end - 1), g(2:end)));
+            testCase.verifyEqual(changes, numel(unique(g)));
+        end
+
+        function probesAreKeptWhenSaved(testCase)
+            % Through JSON, as in the splits file: one, several and no probes
+            for at = {25, [25 50 75], zeros(1, 0)}
+                cfg = plotTabCfg(struct('start', 20, 'probeOn', true, 'probes', struct('d', at{1})));
+                testCase.verifyEqual(plotTabCfg(jsondecode(jsonencode(cfg))), cfg);
+            end
+            cfg = plotTabCfg(struct('x', 'speed', 'y', {{'speed', 'inv', 'lat'}}));      % 'speed': a channel no longer listed
+            testCase.verifyEqual({cfg.x, cfg.y}, {'inv', {'inv', 'lat'}});
+            cfg = plotTabCfg(struct('start', 30));
+            testCase.verifyEqual(plotTabCfg(jsondecode(jsonencode(cfg))).start, 30);
+            [at, ok] = parseProbes('75, 25; 50 25');
+            testCase.verifyEqual({at, ok}, {[25 50 75], true});
+            [~, ok] = parseProbes('25, abc');
+            testCase.verifyFalse(ok);
+        end
     end
 end
 
@@ -89,6 +178,18 @@ res = struct('t', (0:3 * n - 1)' / 100, 'fs', 100, 'v', run, 'vG', run, 'vInv', 
     'R', z, 'roll', z, 'pitch', z, 'runSel', run, 'lapOf', zeros(3 * n, 1), 'runStart', [1; n + 1; 2 * n + 1], ...
     'runEnd', [n; 2 * n; 3 * n], 'runName', {{'A'; 'B'; 'C'}}, 'laps', zeros(0, 20), 'lapValid', false(0, 1), ...
     'clockOK', false, 'clockOff', 0);
+end
+
+function res = madeUpLaunch()
+% Made-up results. Run 1: parked, creeps to 4 m/s and stops, launches at
+% 3 m/s^2 at 20 s up to 21 m/s, brakes to a stop. Run 2: rolls at 5-15 m/s.
+t = (0:0.01:60)';
+v = interp1([0 5 7 9 20 27 34 40 45 50 60], [0 0 4 0 0 21 0 0 5 15 5], t);
+v(t > 40 & t < 45) = 5;
+n = numel(t);
+z = NaN(n, 1);
+res = struct('t', t, 'fs', 100, 'v', v, 'vG', v, 'vInv', v, 'lonG', z, 'latG', z, 'lapOf', zeros(n, 1), ...
+    'runStart', [1; find(t >= 45, 1)], 'runEnd', [find(t >= 38, 1); n], 'runName', {{'A'; 'B'}}, 'laps', zeros(0, 20));
 end
 
 function k = keyNumbers(res)

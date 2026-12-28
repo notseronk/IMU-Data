@@ -124,7 +124,17 @@ step('save as session', @() saveAs(fullfile(outDir, 'session.imusession'), 1));
 if withCroppedMf4
     step('save as cropped MF4', @() saveAs(fullfile(outDir, 'cropped.mf4'), 2));
 end
-step('export', @export);
+if isfile(fullfile(appDir, 'private', 'probeTable.m'))      % (not in versions before the probes)
+    step('probes on a plot tab', @probes);
+end
+if isfile(fullfile(appDir, 'private', 'gnssQuality.m'))     % (not in versions before the channel groups)
+    step('tick a channel group', @channelGroup);
+end
+if isfile(fullfile(appDir, 'private', 'peakPoints.m'))      % (not in versions before max / min)
+    step('max / min on a plot tab', @peaks);
+    step('hide the left panel', @leftPanel);
+end
+step('export', @export);          % last: its message stays open and blocks clicks
 copyfile(fullfile(work, 'log', 'bicester.splits.json'), fullfile(outDir, 'saved.splits.json'));
 A = getA();  res = A.res;
 save(fullfile(outDir, 'res.mat'), 'res');
@@ -212,6 +222,112 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
     end
     function export()
         SMOKE_ANSWERS.dir = fullfile(outDir, 'export');  mkdir(SMOKE_ANSWERS.dir);  press('Export...');
+    end
+
+    function probes()
+        % type, click, drag and remove probes on a new plot of speed against distance
+        pick(1);  press('Laps overlaid');  drawnow;
+        tg = findall(fig, 'Type', 'uitabgroup');
+        [~, k] = max(arrayfun(@(g) numel(g.Children), tg));
+        tb = tg(k).SelectedTab;
+        dd = findall(tb, 'Type', 'uidropdown');
+        lap = dd(arrayfun(@(q) any(strcmp(q.Items, 'Whole run')), dd));
+        lap.Value = 0;  lap.ValueChangedFcn(lap, []);
+        box = findall(tb, 'Type', 'uicheckbox', 'Text', 'Probe');
+        box.Value = true;  box.ValueChangedFcn(box, []);  drawnow;
+        ed = findall(tb, 'Type', 'uieditfield');
+        ed = ed(arrayfun(@(q) startsWith(q.Placeholder, 'e.g. 25'), ed));
+        ax = findall(tb, 'Type', 'axes');
+        ed.Value = sprintf('%.1f, %.1f', [0.1 0.3] * ax.XLim(2));  ed.ValueChangedFcn(ed, []);  drawnow;
+        tc.press(ax, at(ax, 0.5, 0.5));
+        assert(numel(str2num(ed.Value)) == 3, 'A click did not add a probe'); %#ok<ST2NM>
+        was = str2num(ed.Value); %#ok<ST2NM>
+        tc.drag(ax, [was(3), mean(ax.YLim)], at(ax, 0.8, 0.5));
+        now = str2num(ed.Value); %#ok<ST2NM>
+        assert(numel(now) == 3 && now(3) > was(3), 'Dragging did not move the probe');
+        tc.press(ax, [now(3), mean(ax.YLim)], 'SelectionType', 'alt');
+        assert(numel(str2num(ed.Value)) == 2, 'A right click did not remove the probe'); %#ok<ST2NM>
+        start = dd(arrayfun(@(q) isequal(q.ItemsData, {'run', 'speed'}), dd));
+        kmh = findall(start.Parent, 'Type', 'uinumericeditfield');
+        kmh.Value = 30;
+        start.Value = 'speed';  start.ValueChangedFcn(start, []);  drawnow;
+        ax = findall(tb, 'Type', 'axes');
+        assert(startsWith(ax.XLabel.String, 'Distance since 30 km/h'), 'Start at a speed did not take effect');
+        tbl = findall(tb, 'Type', 'uitable');
+        tbl = tbl(arrayfun(@(q) iscell(q.ColumnName) && ~isempty(q.ColumnName) && startsWith(q.ColumnName{1}, 'Probe'), tbl));
+        assert(size(tbl.Data, 1) == 2, 'The table should have a row per probe');
+        tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
+        pick(2);                               % as before this step, so Export can be compared with older versions
+    end
+
+    function channelGroup()
+        % tick, then untick, a whole group on a new plot, and close the plot
+        press('Speed vs time');  drawnow;
+        tg = findall(fig, 'Type', 'uitabgroup');
+        [~, k] = max(arrayfun(@(g) numel(g.Children), tg));
+        tb = tg(k).SelectedTab;
+        list = findall(tb, 'Type', 'uicheckboxtree');
+        heads = list.Children;
+        speed = heads(strcmp({heads.Text}, 'Speed'));
+        gnss = heads(strcmp({heads.Text}, 'GNSS quality'));
+        list.CheckedNodes = [reshape(list.CheckedNodes, [], 1); gnss; gnss.Children(:)];
+        list.CheckedNodesChangedFcn(list, []);  drawnow;
+        assert(numel(findall(tb, 'Type', 'axes')) == 4, 'Speed and three GNSS units should give four panels');
+        exportapp(fig, fullfile(outDir, 'channel_groups.png'));
+        list.CheckedNodes = speed.Children(1);
+        list.CheckedNodesChangedFcn(list, []);  drawnow;
+        assert(isscalar(findall(tb, 'Type', 'axes')), 'Unticking the group left its panels');
+        shut = findall(tb, 'Type', 'uibutton', 'Text', 'Close tab');
+        shut.ButtonPushedFcn(shut, []);
+        tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
+        pick(2);
+    end
+
+    function peaks()
+        % laps overlaid, with max and min: a table row per lap, that follows a zoom
+        pick(9);  press('Speed vs time');  drawnow;           % a skidpad run, with several laps
+        tg = findall(fig, 'Type', 'uitabgroup');
+        [~, k] = max(arrayfun(@(g) numel(g.Children), tg));
+        tb = tg(k).SelectedTab;
+        dd = findall(tb, 'Type', 'uidropdown');
+        lap = dd(arrayfun(@(q) any(strcmp(q.Items, 'Whole run')), dd));
+        lap.Value = -2;  lap.ValueChangedFcn(lap, []);
+        mark = dd(arrayfun(@(q) isequal(q.ItemsData, {'off', 'max', 'min', 'both'}), dd));
+        mark.Value = 'both';  mark.ValueChangedFcn(mark, []);  drawnow;
+        tbl = findall(tb, 'Type', 'uitable');
+        tbl = tbl(arrayfun(@(q) size(q.Data, 1) > 1, tbl));
+        assert(isscalar(tbl), 'No max / min table for overlaid laps');
+        exportapp(fig, fullfile(outDir, 'max_min_laps.png'));
+        whole = tbl.Data;
+        ax = findall(tb, 'Type', 'axes');
+        ax(1).XLim = ax(1).XLim(2) * [0.4 0.5];  drawnow;  pause(0.5);
+        assert(~isequal(tbl.Data, whole), 'The max / min table did not follow the zoom');
+        lap.Value = 0;  lap.ValueChangedFcn(lap, []);  drawnow;
+        assert(isempty(tbl.Data), 'One line should have labels, not a table');
+        exportapp(fig, fullfile(outDir, 'max_min_run.png'));
+        shut = findall(tb, 'Type', 'uibutton', 'Text', 'Close tab');
+        shut.ButtonPushedFcn(shut, []);
+        tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
+        pick(2);
+    end
+
+    function leftPanel()
+        % drag the grey bar shut and open, then the same by double-click
+        main = fig.Children(arrayfun(@(q) isa(q, 'matlab.ui.container.GridLayout'), fig.Children));
+        bar = main.Children(arrayfun(@(q) isa(q, 'matlab.ui.container.Panel'), main.Children));
+        w = main.ColumnWidth{1};
+        mid = @() bar.Position(1:2) + bar.Position(3:4) / 2;
+        tc.drag(fig, mid(), [100 mid() * [0; 1]]);  drawnow;
+        assert(main.ColumnWidth{1} == 0, 'Dragging the bar left did not hide the panel');
+        exportapp(fig, fullfile(outDir, 'left_hidden.png'));
+        tc.drag(fig, mid(), mid() + [100 0]);  drawnow;
+        assert(main.ColumnWidth{1} == w, 'Dragging the bar right did not give the old width back');
+        pause(1);                              % or the press counts as a double-click with the one before
+        tc.press(fig, mid(), 'SelectionType', 'open');  drawnow;
+        assert(main.ColumnWidth{1} == 0, 'A double-click did not hide the panel');
+        pause(1);
+        tc.press(fig, mid(), 'SelectionType', 'open');  drawnow;
+        assert(main.ColumnWidth{1} == w, 'A double-click did not bring the panel back');
     end
 
     % ---- helpers ---------------------------------------------------------

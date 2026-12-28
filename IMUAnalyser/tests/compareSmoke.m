@@ -37,16 +37,20 @@ if isfile(fullfile(a, 'cropped.mf4')) && isfile(fullfile(b, 'cropped.mf4'))
 else
     fprintf('%-36s %s\n', 'cropped MF4', 'not compared (not made in both)');
 end
-xa = dir(fullfile(a, 'export', '*_results.xlsx'));  xa = fullfile(xa(1).folder, xa(1).name);
-xb = strrep(xa, a, b);
-for s = sheetnames(xa)'
+xa = dir(fullfile(a, 'export', '*_results.xlsx'));
+xb = fullfile(b, 'export', xa(1).name);
+xa = fullfile(xa(1).folder, xa(1).name);
+if ~isequal(sheetnames(xa), sheetnames(xb)), say('Export sheet names', false); end
+for s = intersect(sheetnames(xa), sheetnames(xb), 'stable')'
     ta = readtable(xa, 'Sheet', s, 'VariableNamingRule', 'preserve');
     tb = readtable(xb, 'Sheet', s, 'VariableNamingRule', 'preserve');
     say("Export sheet " + s, isequaln(ta, tb));
 end
 pa = [dir(fullfile(a, '*.png')); dir(fullfile(a, 'export', '*.png'))];
+nTop = numel(dir(fullfile(a, '*.png')));                % the rest are in export
 for k = 1:numel(pa)
-    fa = fullfile(pa(k).folder, pa(k).name);  fb = strrep(fa, a, b);
+    fa = fullfile(pa(k).folder, pa(k).name);  fb = fullfile(b, pa(k).name);
+    if k > nTop, fb = fullfile(b, 'export', pa(k).name); end
     if ~isfile(fb), say("picture " + pa(k).name + " (missing)", false);  continue; end
     A = imread(fa);  B = imread(fb);
     if ~isequal(size(A), size(B)), say("picture " + pa(k).name + " (size)", false);  continue; end

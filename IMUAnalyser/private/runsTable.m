@@ -1,7 +1,8 @@
 % IMUAnalyser ===================== 5. TABLES ========================================
 
 function T = runsTable(res)
-% One row per run: when, how long, how far, laps, corners, roll gradient.
+% One row per run: when, how long, how far, top speed (GNSS, and inverter =
+% rear wheels), laps, corners, roll gradient.
 [LAP, CRN] = columnIndex();
 n = numel(res.runName);
 Run = (1:n)';
@@ -11,6 +12,8 @@ Finish = strings(n, 1);
 Gap_min = NaN(n, 1);
 Dur_s = zeros(n, 1);
 Dist_m = zeros(n, 1);
+TopGNSS_kmh = zeros(n, 1);
+TopInverter_kmh = NaN(n, 1);
 Laps = zeros(n, 1);
 ValidLaps = zeros(n, 1);
 Best_s = NaN(n, 1);
@@ -26,6 +29,8 @@ for r = 1:n
     end
     Dur_s(r)  = round(res.t(ii(end)) - res.t(ii(1)));
     Dist_m(r) = round(trapz(res.t(ii), res.v(ii)));
+    TopGNSS_kmh(r) = round(max(res.vG(ii)) * 3.6, 1);
+    TopInverter_kmh(r) = round(max(res.vInv(ii)) * 3.6, 1);
     inRun = res.laps(:, LAP.run) == r;
     Laps(r) = nnz(inRun);
     ValidLaps(r) = nnz(inRun & res.lapValid);
@@ -40,6 +45,6 @@ for r = 1:n
     RollGrad_degpg(r) = round(fitRollGradient(res.latG, res.roll, res.runSel == r & res.vG > 3, 3 * res.fs), 2);
 end
 DistShare_pct = round(100 * Dist_m / max(sum(Dist_m), 1), 1);
-T = table(Run, Name, Start, Finish, Gap_min, Dur_s, Dist_m, DistShare_pct, Laps, ValidLaps, ...
-    Best_s, CornerPasses, MaxPeak_g, RollGrad_degpg);
+T = table(Run, Name, Start, Finish, Gap_min, Dur_s, Dist_m, DistShare_pct, TopGNSS_kmh, TopInverter_kmh, ...
+    Laps, ValidLaps, Best_s, CornerPasses, MaxPeak_g, RollGrad_degpg);
 end

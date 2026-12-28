@@ -91,9 +91,12 @@ ROLES = {
     'Inverter right', hex2dec('1B1'), 'speed_rpm | Right Speed',                                                 false
     'GNSS position',  hex2dec('D1'),  'latitude, longitude | Latitude, Longitude',                               false
     'Driver inputs',  hex2dec('1B9'), 'app, brake, steering | APP, Brake, Steering',                               false
+    'GNSS satellites', hex2dec('D3'), 'satellites | Sats',                                                        false
+    'GNSS accuracy',  hex2dec('D3'),  'hacc',                                                                     false
+    'GNSS PDOP',      hex2dec('D3'),  'pdop',                                                                     false
     };
 % Field name each role is stored under in "sig" (same order as ROLES)
-ROLE_FIELDS = {'spd', 'utc', 'acc', 'gyr', 'invL', 'invR', 'pos', 'drv'};
+ROLE_FIELDS = {'spd', 'utc', 'acc', 'gyr', 'invL', 'invR', 'pos', 'drv', 'sats', 'hacc', 'pdop'};
 
 % Settings shown in the editable Settings table. The key is the field name
 % used in the analysis (P.<key>).
@@ -111,7 +114,7 @@ SETTINGS = {
     'lapCloseMax',      'Lap must close within (at least)',            5,    'm'
     'lapClosePct',      'Lap must close within (% of lap length)',     4,    '%'
     'lapLenPct',        'Lap line laps: length within (% of median)',  10,   '%'
-    'lapMinS',          'Lap line: shortest lap',                      8,    's'
+    'lapMinS',          'Lap line: shortest lap',                      4,    's'
     'skidYaw',          'Skidpad: yaw rate that counts as circling',   15,   'deg/s'
     'skidTurns',        'Skidpad: circles in a row, each way',         1.5,  '-'
     'cornerMatchFrac',  'Corner match tolerance (fraction of lap)',    0.08, '-'
@@ -166,6 +169,8 @@ left = uigridlayout(main, [6 1]);
 left.Layout.Column = 1;
 mainSplit = uipanel(main, 'BackgroundColor', [0.55 0.55 0.55], 'BorderType', 'none');   % drag bar
 mainSplit.Layout.Column = 2;
+mainSplit.Tooltip = 'Drag to resize the left panel; double-click to hide it or bring it back';
+leftWidth = main.ColumnWidth{1};                              % the left panel's width when it is not hidden
 left.RowHeight = {22, 30, 22, '1x', 34, 34};
 left.Padding = [6 6 6 6];
 
@@ -253,8 +258,14 @@ tabLaps     = uitab(tabs, 'Title', 'Lap times');
 tabCorners  = uitab(tabs, 'Title', 'Corners');
 % Plot tabs: made by the user, any number of them (see addPlotTab). One
 % element per tab: cfg = what it shows (see plotTabCfg), h = its controls,
-% tl / axs = what is drawn, view = key and full x range of the last drawing.
-plotTabs = struct('tab', {}, 'cfg', {}, 'h', {}, 'tl', {}, 'axs', {}, 'view', {});
+% tl / axs = what is drawn, view = key and full x range of the last drawing,
+% probe = its probes as drawn (see showProbes): C curves they read, h lines,
+% cursor line under the pointer, drag = the probe being dragged (0 = none).
+% peak = its max / min marks as drawn (see showPeaks): K the lines at every
+% sample, h the marks and their values.
+plotTabs = struct('tab', {}, 'cfg', {}, 'h', {}, 'tl', {}, 'axs', {}, 'view', {}, 'probe', {}, 'peak', {});
+NO_PROBES = struct('C', [], 'h', gobjects(0), 'cursor', gobjects(0), 'drag', 0);
+NO_PEAKS = struct('K', [], 'h', gobjects(0));
 
 % Lat g vs radius, Apex speed: one plot each
 g = uigridlayout(tabGvsR, [1 1]);      axGR   = uiaxes(g);
@@ -470,11 +481,11 @@ VIEWS = {
 PLOTS = {
     'Custom plot',             'Choose any x axis and channels yourself',                   struct()
     'Speed vs time',           'GNSS and inverter speed',                                   struct('x', 'tRunS', 'y', {{'gnss', 'inv'}})
-    'Speed and lateral g',     'Both against time, with a y axis each',                     struct('x', 'tRunS', 'y', {{'speed', 'lat'}})
-    'Laps overlaid',           'Speed against distance into the lap, every lap of a run',   struct('x', 'dRun', 'y', {{'speed'}}, 'lap', 'each')
-    'Driver inputs',           'Throttle, brake and steering with speed',                   struct('x', 'tRunS', 'y', {{'speed', 'thr', 'brk', 'str'}}, 'layout', 'stack')
+    'Speed and lateral g',     'Both against time, with a y axis each',                     struct('x', 'tRunS', 'y', {{'inv', 'lat'}})
+    'Laps overlaid',           'Speed against distance into the lap, every lap of a run',   struct('x', 'dRun', 'y', {{'inv'}}, 'lap', 'each')
+    'Driver inputs',           'Throttle, brake and steering with speed',                   struct('x', 'tRunS', 'y', {{'inv', 'thr', 'brk', 'str'}}, 'layout', 'stack')
     'Wheel slip',              'Inverter minus GNSS speed (GNSS lags, so expect false spikes when speed changes fast)', struct('x', 'tRunS', 'y', {{'slip'}})
-    'Long g vs speed',         'Acceleration and braking at each speed',                    struct('x', 'speed', 'y', {{'lon'}})
+    'Long g vs speed',         'Acceleration and braking at each speed',                    struct('x', 'inv', 'y', {{'lon'}})
     };
 g = uigridlayout(tabNew, [size(VIEWS, 1) + size(PLOTS, 1) + 3, 3], 'Scrollable', 'on');
 g.RowHeight = repmat({30}, 1, size(VIEWS, 1) + size(PLOTS, 1) + 3);  g.ColumnWidth = {190, '1x', 80};
@@ -679,6 +690,7 @@ end
         for k = 1:numel(plotTabs)
             plotTabs(k).cfg.runs = zeros(0, 2);
             plotTabs(k).view = [];
+            plotTabs(k).cfg.ref = [];
             if isnumeric(plotTabs(k).cfg.lap)
                 plotTabs(k).cfg.lap = 'all';
             end
@@ -711,6 +723,10 @@ end
         for k = 1:numel(plotTabs)
             delete(plotTabs(k).h.panel.Children);
             setappdata(plotTabs(k).h.panel, 'plotXY', []);
+            plotTabs(k).probe = NO_PROBES;
+            plotTabs(k).peak = NO_PEAKS;
+            plotTabs(k).h.table.Data = {};
+            plotTabs(k).h.peakTable.Data = {};
         end
     end
 
@@ -1474,14 +1490,19 @@ end
     end
 
     function txt = runNodeText(q)
-        % Run q's line in the session tree: name, times, laps, best lap
+        % Run q's line in the session tree: name, times, laps and best lap
+        % (if it has any), top GNSS speed (wheelspin can't raise it)
         res = S.res;
         inRun = res.laps(:, LAP.run) == q;
-        txt = sprintf('%s   %s-%s   %d laps', res.runName{q}, clockStr(res, res.t(res.runStart(q))), ...
-            clockStr(res, res.t(res.runEnd(q))), nnz(inRun));
-        if res.bestLap(q) > 0
-            txt = sprintf('%s, best %.2f s', txt, res.laps(inRun & res.laps(:, LAP.num) == res.bestLap(q), LAP.time));
+        txt = sprintf('%s   %s-%s   ', res.runName{q}, clockStr(res, res.t(res.runStart(q))), ...
+            clockStr(res, res.t(res.runEnd(q))));
+        if any(inRun)
+            txt = sprintf('%s%d laps, ', txt, nnz(inRun));
         end
+        if res.bestLap(q) > 0
+            txt = sprintf('%sbest %.2f s, ', txt, res.laps(inRun & res.laps(:, LAP.num) == res.bestLap(q), LAP.time));
+        end
+        txt = sprintf('%stop %.1f km/h', txt, max(res.vG(res.runStart(q):res.runEnd(q))) * 3.6);
     end
 
     function selectTreeNodes()
@@ -3284,8 +3305,9 @@ end
     end
 
     % ---- 3.16 Plot tabs -----------------------------------------------------
-    % Each has its own controls on the left (name, run, x axis, channels to
-    % tick, layout, style) and its plot on the right. Its choices are kept in
+    % Each has its own controls on the left (name, run, x axis, start, channels
+    % to tick, layout, style, probes, max / min) and its plot on the right, with
+    % the probe and max / min tables under it. Its choices are kept in
     % plotTabs(k).cfg and saved with the log or session.
     function k = findPlotTab(tb)
         k = find(arrayfun(@(p) p.tab == tb, plotTabs), 1);
@@ -3298,11 +3320,11 @@ end
         addTabMenu(tb);
         g1 = uigridlayout(tb, [1 2]);
         g1.ColumnWidth = {250, '1x'};
-        c = uigridlayout(g1, [9 2]);
+        c = uigridlayout(g1, [13 2]);
         c.Padding = [0 0 0 0];
         c.RowSpacing = 5;
-        c.ColumnWidth = {48, '1x'};
-        c.RowHeight = {24, 24, 24, 24, 20, '1x', 24, 24, 26};
+        c.ColumnWidth = {58, '1x'};
+        c.RowHeight = {24, 24, 24, 24, 24, 20, '1x', 24, 24, 24, 24, 24, 26};
         edited = @(~, ~) onPlotEdit(tb);
         h = struct();
         uilabel(c, 'Text', 'Name:');
@@ -3316,7 +3338,19 @@ end
             'Tooltip', 'Show the whole run, all its laps on top of each other, or only one lap (with laps, time and distance count from the start of the lap)');
         uilabel(c, 'Text', 'X axis:');
         h.x = uidropdown(c, 'ValueChangedFcn', edited, 'Tooltip', 'Time and distance count from the start of the run, or of the lap if Lap shows laps');
-        lb = uilabel(c, 'Text', 'Y axis: tick one or more channels');
+        uilabel(c, 'Text', 'Start:');
+        g2 = uigridlayout(c, [1 2]);
+        g2.Padding = [0 0 0 0];
+        g2.ColumnSpacing = 4;
+        g2.ColumnWidth = {'1x', 46};
+        h.start = uidropdown(g2, 'Items', {'Run start', 'Speed (km/h):'}, 'ItemsData', {'run', 'speed'}, ...
+            'ValueChangedFcn', edited, 'Tooltip', ['Where time and distance count from, for whole runs: the start of the run (crop it to move that), ', ...
+            'or reaching the speed on the right. Runs that never reach it are left out.']);
+        h.startV = uieditfield(g2, 'numeric', 'Value', 20, 'Limits', [0.1 500], 'ValueChangedFcn', edited);
+        if isnumeric(cfg.start)
+            h.startV.Value = min(max(cfg.start, 0.1), 500);
+        end
+        lb = uilabel(c, 'Text', 'Y axis: tick channels, or a whole group');
         lb.Layout.Column = [1 2];
         h.y = uitree(c, 'checkbox', 'CheckedNodesChangedFcn', edited);
         h.y.Layout.Column = [1 2];
@@ -3329,6 +3363,22 @@ end
         h.style = uidropdown(c, 'Items', {'Automatic', 'Lines', 'Dots'}, 'ItemsData', {'auto', 'line', 'dots'}, ...
             'Value', cfg.style, 'ValueChangedFcn', edited, 'Tooltip', ...
             'Automatic: lines against time or distance, dots when one channel is plotted against another');
+        h.probe = uicheckbox(c, 'Text', 'Probe', 'ValueChangedFcn', edited);
+        g3 = uigridlayout(c, [1 2]);
+        g3.Padding = [0 0 0 0];
+        g3.ColumnSpacing = 4;
+        g3.ColumnWidth = {'1x', 46};
+        h.at = uieditfield(g3, 'text', 'Placeholder', 'e.g. 25, 50, 75', 'ValueChangedFcn', edited, 'Tooltip', ...
+            'Probe positions on the x axis. On the plot: click to add one, drag to move it, right-click to remove it.');
+        h.clear = uibutton(g3, 'Text', 'Clear', 'ButtonPushedFcn', @(~, ~) onClearProbes(tb), 'Tooltip', 'Remove every probe');
+        uilabel(c, 'Text', 'Gaps to:');
+        h.ref = uidropdown(c, 'Items', {'-'}, 'ItemsData', {0}, 'ValueChangedFcn', @(~, ~) onProbeRef(tb), ...
+            'Tooltip', 'The run or lap the gaps in the probe table are measured from');
+        uilabel(c, 'Text', 'Max/min:');
+        h.peaks = uidropdown(c, 'Items', {'Off', 'Max', 'Min', 'Max and min'}, 'ItemsData', {'off', 'max', 'min', 'both'}, ...
+            'Value', cfg.peaks, 'ValueChangedFcn', edited, 'Tooltip', ...
+            ['Mark the highest / lowest recorded sample of each line in the part of the x axis on show. Nothing is filtered: ', ...
+            'if it is a spike, zoom in past it. While this is on, zooming and dragging move the x axis only.']);
         btns = uigridlayout(c, [1 2]);
         btns.Padding = [0 0 0 0];
         btns.ColumnSpacing = 6;
@@ -3336,8 +3386,13 @@ end
         uibutton(btns, 'Text', 'Duplicate', 'ButtonPushedFcn', @(~, ~) onDuplicatePlot(tb), ...
             'Tooltip', 'New plot tab starting from this one');
         uibutton(btns, 'Text', 'Close tab', 'ButtonPushedFcn', @(~, ~) onCloseTab(tb));
-        h.panel = uipanel(g1, 'BorderType', 'none');
-        plotTabs(end + 1) = struct('tab', tb, 'cfg', cfg, 'h', h, 'tl', [], 'axs', [], 'view', []);
+        h.right = uigridlayout(g1, [3 1]);
+        h.right.Padding = [0 0 0 0];
+        h.right.RowHeight = {'1x', 0, 0};                      % a table's row opens with the probes, or max / min
+        h.panel = uipanel(h.right, 'BorderType', 'none');
+        h.table = uitable(h.right, 'RowName', {});
+        h.peakTable = uitable(h.right, 'RowName', {});
+        plotTabs(end + 1) = struct('tab', tb, 'cfg', cfg, 'h', h, 'tl', [], 'axs', [], 'view', [], 'probe', NO_PROBES, 'peak', NO_PEAKS);
         S.stale = [S.stale, tb];
         fillPlotTab(numel(plotTabs));
     end
@@ -3392,7 +3447,7 @@ end
             h.lap.ItemsData = vals;
             h.lap.Value = now;
         end
-        [xi, xk, yi, yk] = plotTabItems(V);
+        [xi, xk, yi, yk, yg] = plotTabItems(V);
         if ~ismember(cfg.x, xk)                                % saved channel this log doesn't have
             xi{end + 1} = [cfg.x ' (not in this log)'];
             xk{end + 1} = cfg.x;
@@ -3400,18 +3455,71 @@ end
         h.x.Items = xi;
         h.x.ItemsData = xk;
         h.x.Value = cfg.x;
-        have = {};
-        if ~isempty(h.y.Children)
-            have = {h.y.Children.NodeData};
-        end
-        if ~isequal(have, yk)
+        nodes = channelNodes(h.y);
+        fresh = ~isequal(arrayfun(@(nd) nd.NodeData, nodes, 'UniformOutput', false), yk);
+        if fresh
             delete(h.y.Children);
+            nodes = gobjects(1, numel(yk));
             for q = 1:numel(yk)
-                uitreenode(h.y, 'Text', yi{q}, 'NodeData', yk{q});
+                parent = h.y;
+                if ~isempty(yg{q})
+                    parent = findobj(h.y.Children, 'flat', 'Text', yg{q});
+                    if isempty(parent)
+                        parent = uitreenode(h.y, 'Text', yg{q});
+                    end
+                end
+                nodes(q) = uitreenode(parent, 'Text', yi{q}, 'NodeData', yk{q});
             end
         end
-        kids = h.y.Children;
-        h.y.CheckedNodes = kids(ismember({kids.NodeData}, cfg.y));
+        on = ismember(yk, cfg.y);
+        h.y.CheckedNodes = nodes(on);
+        if fresh                                               % open the groups in use; later the user's own choice stays
+            for nd = nodes(on)
+                if nd.Parent ~= h.y
+                    expand(nd.Parent);
+                end
+            end
+        end
+        fillProbeControls(k);
+    end
+
+    function nodes = channelNodes(tr)
+        % The channels in a plot tab's y list, top to bottom, without the
+        % group headings (which have no NodeData)
+        nodes = gobjects(1, 0);
+        for top = reshape(tr.Children, 1, [])
+            if isempty(top.NodeData)
+                nodes = [nodes, reshape(top.Children, 1, [])]; %#ok<AGROW>
+            else
+                nodes = [nodes, top]; %#ok<AGROW>
+            end
+        end
+    end
+
+    function fillProbeControls(k)
+        % Start and probe controls of plot tab k: what is chosen, and greyed
+        % out where they mean nothing
+        h = plotTabs(k).h;
+        cfg = plotTabs(k).cfg;
+        whole = strcmp(cfg.lap, 'all');                        % laps have their own start
+        h.start.Enable = whole;
+        h.start.Value = 'speed';
+        if ischar(cfg.start)
+            h.start.Value = cfg.start;
+        end
+        h.startV.Enable = whole && isnumeric(cfg.start);
+        kind = probeAxis(cfg.x);
+        can = ~isempty(kind);
+        h.probe.Enable = can;
+        h.probe.Value = can && cfg.probeOn;
+        set([h.at, h.clear, h.ref], 'Enable', h.probe.Value);
+        h.at.Value = '';
+        if can
+            h.probe.Tooltip = 'Read every curve where it first reaches a point on the x axis, in a table under the plot';
+            h.at.Value = strjoin(compose('%.6g', cfg.probes.(kind)), ', ');
+        else
+            h.probe.Tooltip = 'Needs time, distance or speed on the x axis: any other channel takes the same value many times';
+        end
     end
 
     function r = plotRuns(k)
@@ -3487,6 +3595,8 @@ end
             q = find(res.laps(:, LAP.run) == plotRuns(k) & res.laps(:, LAP.num) == v, 1);
             plotTabs(k).cfg.lap = reshape(res.t(res.laps(q, [LAP.startIdx LAP.endIdx])), 1, 2);
         end
+        plotTabs(k).cfg.ref = [];
+        fillProbeControls(k);
         setDirty(true);
         rememberTabs();
         drawPlotTab(k);
@@ -3506,6 +3616,7 @@ end
         res = S.res;
         if isempty(res) || v == -1 || v == -2, return; end
         plotTabs(k).cfg.follow = v == -3;
+        plotTabs(k).cfg.ref = [];
         % that lap was of the old run
         if isnumeric(plotTabs(k).cfg.lap)
             plotTabs(k).cfg.lap = 'all';
@@ -3528,7 +3639,7 @@ end
         % Does plot tab k already show its runs, as analysed now?
         p = plotTabs(k);
         r = plotRuns(k);
-        tf = ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && isequal(p.view.key, {p.cfg.x, r, plotLaps(k, r), S.resVer, S.res.runName(r)});
+        tf = ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && isequal(p.view.key, {p.cfg.x, r, plotLaps(k, r), S.resVer, S.res.runName(r), p.cfg.start});
     end
 
     function drawPlotTab(k)
@@ -3538,8 +3649,8 @@ end
         r = plotRuns(k);
         n = plotLaps(k, r);
         % changing the channels or layout keeps the x zoom; a new run,
-        % lap or x axis starts from the full range
-        key = {p.cfg.x, r, n, S.resVer, S.res.runName(r)};
+        % lap, start or x axis starts from the full range
+        key = {p.cfg.x, r, n, S.resVer, S.res.runName(r), p.cfg.start};
         xl = [];
         if ~isempty(p.view) && isequal(p.view.key, key) && all(isvalid(p.axs)) && ~isequal(p.axs(1).XLim, p.view.full)
             xl = p.axs(1).XLim;
@@ -3550,6 +3661,240 @@ end
             xlim(p.axs(1), xl);
         end
         plotTabs(k) = p;
+        showProbes(k);
+        showPeaks(k);
+    end
+
+    function showPeaks(k)
+        % Max / min marks and table of plot tab k, on the plot just drawn.
+        % They are worked out again each time the x axis is zoomed.
+        p = plotTabs(k);
+        delete(p.peak.h(isgraphics(p.peak.h)));
+        p.peak = NO_PEAKS;
+        on = ~strcmp(p.cfg.peaks, 'off');
+        if on
+            r = plotRuns(k);
+            p.peak.K = peakLines(S.res, r, plotLaps(k, r), p.cfg);
+            on = ~isempty(p.peak.K);
+        end
+        for ax = p.axs                                         % x only, so a mark never goes off the top
+            ax.InteractionOptions.LimitsDimensions = 'xyz';
+            if on
+                ax.InteractionOptions.LimitsDimensions = 'x';
+            end
+        end
+        n = 0;
+        if on
+            n = max([p.peak.K.curve]);
+        end
+        many = n > 1;                                          % several runs or laps: table instead of labels
+        p.h.right.RowHeight{3} = many * min(180, 50 + 22 * n);
+        p.h.peakTable.Data = {};
+        p.axs(1).XAxis.LimitsChangedFcn = '';
+        if on
+            p.peak.h = plotPeaks(p.axs, p.peak.K, ~many);
+            tb = p.tab;
+            p.axs(1).XAxis.LimitsChangedFcn = @(~, ~) followPeaks(findPlotTab(tb));
+        end
+        plotTabs(k) = p;
+        followPeaks(k);
+    end
+
+    function followPeaks(k)
+        % The marks and table of plot tab k, for the part of the x axis on show
+        if isempty(k) || isempty(plotTabs(k).peak.K) || ~all(isgraphics(plotTabs(k).peak.h(:))), return; end
+        p = plotTabs(k);
+        pts = peakPoints(p.peak.K, p.axs(1).XLim);
+        movePeaks(p.peak.h, p.peak.K, pts, p.cfg.peaks);
+        if max([p.peak.K.curve]) > 1
+            [D, heads] = peakCells(p.peak.K, pts, p.cfg);
+            p.h.peakTable.ColumnName = heads;
+            p.h.peakTable.Data = D;
+        end
+    end
+
+    function showProbes(k)
+        % Probe lines, table and mouse of plot tab k, on the plot just drawn
+        p = plotTabs(k);
+        delete(p.probe.h(isgraphics(p.probe.h)));
+        delete(p.probe.cursor(isgraphics(p.probe.cursor)));
+        p.probe = NO_PROBES;
+        kind = probeAxis(p.cfg.x);
+        on = p.cfg.probeOn && ~isempty(kind);
+        if on
+            r = plotRuns(k);
+            p.probe.C = plotCurves(S.res, r, plotLaps(k, r), p.cfg.start);
+            on = ~isempty(p.probe.C) && ~isempty(p.cfg.y);
+        end
+        if on
+            p.probe.h = plotProbes(p.axs, p.cfg.probes.(kind), kind);
+            p.probe.cursor = plotProbes(p.axs, NaN, kind);
+            set(p.probe.cursor, 'LineStyle', ':');
+            p.h.ref.Items = {p.probe.C.name};
+            p.h.ref.ItemsData = num2cell(1:numel(p.probe.C));
+        else
+            p.h.ref.Items = {'-'};
+            p.h.ref.ItemsData = {0};
+        end
+        p.h.right.RowHeight{2} = 180 * on;
+        % with probes on, a click places one instead of a data tip (scroll still zooms)
+        for ax = p.axs
+            if on && ~isappdata(ax, 'mouse')
+                setappdata(ax, 'mouse', ax.Interactions);
+                ax.Interactions = zoomInteraction('Dimensions', 'x');
+            elseif ~on && isappdata(ax, 'mouse')
+                ax.Interactions = getappdata(ax, 'mouse');
+                rmappdata(ax, 'mouse');
+            end
+        end
+        plotTabs(k) = p;
+        fillProbeTable(k);
+    end
+
+    function q = probeRef(k)
+        % The curve plot tab k's gaps are to: the one at time cfg.ref, or the first
+        C = plotTabs(k).probe.C;
+        q = 1;
+        for c = 1:numel(C) * ~isempty(plotTabs(k).cfg.ref)
+            t = S.res.t(C(c).jj([1 end]));
+            if plotTabs(k).cfg.ref >= t(1) && plotTabs(k).cfg.ref <= t(2)
+                q = c;
+                return;
+            end
+        end
+    end
+
+    function fillProbeTable(k)
+        p = plotTabs(k);
+        if isempty(p.probe.C) || isempty(p.cfg.probes.(probeAxis(p.cfg.x)))
+            p.h.table.ColumnName = {''};
+            p.h.table.Data = {'No probes yet: click the plot, or type positions beside Probe'};
+            p.h.table.ColumnWidth = {'1x'};
+        else
+            T = probeTable(S.res, p.probe.C, p.cfg, probeRef(k));
+            p.h.table.ColumnName = T.Properties.VariableNames;
+            p.h.table.Data = probeCells(T, probeRef(k));
+            p.h.table.ColumnWidth = 'auto';
+        end
+        if ~isempty(p.probe.C)
+            p.h.ref.Value = probeRef(k);
+        end
+    end
+
+    function setProbes(k, at)
+        % New probe positions for plot tab k (its present x axis): only the
+        % lines and the table change
+        kind = probeAxis(plotTabs(k).cfg.x);
+        plotTabs(k).cfg.probes.(kind) = reshape(unique(at), 1, []);
+        fillProbeControls(k);
+        showProbes(k);
+        setDirty(true);
+        rememberTabs();
+    end
+
+    function onClearProbes(tb)
+        setProbes(findPlotTab(tb), zeros(1, 0));
+    end
+
+    function onProbeRef(tb)
+        k = findPlotTab(tb);
+        q = plotTabs(k).h.ref.Value;
+        if q < 1, return; end
+        plotTabs(k).cfg.ref = mean(S.res.t(plotTabs(k).probe.C(q).jj([1 end])));
+        fillProbeTable(k);
+        setDirty(true);
+    end
+
+    function [k, x, near] = probeUnderPointer()
+        % The plot tab with probes under the pointer (k, empty = none), the
+        % x value there, and the probe within 6 pixels (0 = none)
+        near = 0;
+        x = NaN;
+        k = findPlotTab(tabs.SelectedTab);
+        if isempty(k) || isempty(plotTabs(k).probe.C)
+            k = [];
+            return;
+        end
+        inside = false;
+        for ax = plotTabs(k).axs
+            if ~inside && isvalid(ax)
+                [inside, x] = pointerIn(ax);
+                over = ax;
+            end
+        end
+        if ~inside
+            k = [];
+            return;
+        end
+        at = plotTabs(k).cfg.probes.(probeAxis(plotTabs(k).cfg.x));
+        px = getpixelposition(over);
+        [d, q] = min(abs(at - x));
+        if ~isempty(at) && d <= 6 * diff(over.XLim) / px(3)
+            near = q;
+        end
+    end
+
+    function x = roundProbe(k, x)
+        % To 0.01 s, 0.1 m or 0.1 km/h, and not before the start
+        n = 1 + strcmp(probeAxis(plotTabs(k).cfg.x), 't');
+        x = max(0, round(x, n));
+    end
+
+    function probeDown()
+        % Mouse down on a plot tab: grab the probe there, add one, or with
+        % the right button remove it
+        [k, x, near] = probeUnderPointer();
+        if isempty(k), return; end
+        kind = probeAxis(plotTabs(k).cfg.x);
+        at = plotTabs(k).cfg.probes.(kind);
+        if strcmp(fig.SelectionType, 'alt')
+            if near > 0
+                at(near) = [];
+                setProbes(k, at);
+            end
+            return;
+        end
+        if near == 0
+            x = roundProbe(k, x);
+            setProbes(k, [at, x]);
+            near = find(plotTabs(k).cfg.probes.(kind) == x, 1);
+        end
+        plotTabs(k).probe.drag = near;
+    end
+
+    function probeMove()
+        % Mouse moved on a plot tab: drag the probe held, or show the x value
+        k = findPlotTab(tabs.SelectedTab);
+        if isempty(k) || isempty(plotTabs(k).probe.C), return; end
+        kind = probeAxis(plotTabs(k).cfg.x);
+        q = plotTabs(k).probe.drag;
+        cursor = plotTabs(k).probe.cursor;
+        [over, x, near] = probeUnderPointer();
+        if q > 0
+            if isempty(over), return; end
+            x = roundProbe(k, x);
+            plotTabs(k).cfg.probes.(kind)(q) = x;              % sorted when let go
+            set(plotTabs(k).probe.h(q, :), 'Value', x);
+            plotTabs(k).probe.h(q, 1).Label = probeText(x, kind);
+            fillProbeTable(k);
+            drawnow('limitrate');
+        elseif isempty(over) || near > 0
+            set(cursor, 'Value', NaN);
+        else
+            x = roundProbe(k, x);
+            set(cursor, 'Value', x);
+            cursor(1).Label = probeText(x, kind);
+        end
+        if near > 0 || q > 0
+            fig.Pointer = 'left';
+        end
+    end
+
+    function probeUp()
+        k = findPlotTab(tabs.SelectedTab);
+        if isempty(k) || plotTabs(k).probe.drag == 0, return; end
+        plotTabs(k).probe.drag = 0;
+        setProbes(k, plotTabs(k).cfg.probes.(probeAxis(plotTabs(k).cfg.x)));
     end
 
     function onPlotEdit(tb)
@@ -3557,23 +3902,41 @@ end
         k = findPlotTab(tb);
         h = plotTabs(k).h;
         old = plotTabs(k).cfg;
-        nodes = h.y.Children;
-        listed = {nodes.NodeData};
+        nodes = channelNodes(h.y);
+        listed = arrayfun(@(nd) nd.NodeData, nodes, 'UniformOutput', false);
         ticked = {};
-        if ~isempty(h.y.CheckedNodes)
-            ticked = {h.y.CheckedNodes.NodeData};
+        for nd = reshape(h.y.CheckedNodes, 1, [])
+            if ~isempty(nd.NodeData)                           % not a group heading
+                ticked{end + 1} = nd.NodeData; %#ok<AGROW>
+            end
         end
         cfg = old;
         cfg.x = h.x.Value;
         cfg.layout = h.layout.Value;
         cfg.style = h.style.Value;
+        cfg.peaks = h.peaks.Value;
         % channels in list order; ones this log lacks stay chosen for logs that have them
         cfg.y = [listed(ismember(listed, ticked)), old.y(~ismember(old.y, listed))];
+        cfg.start = h.start.Value;
+        if strcmp(cfg.start, 'speed')
+            cfg.start = h.startV.Value;
+        end
+        kind = probeAxis(old.x);                               % what the typed positions are for
+        if ~isempty(kind)
+            cfg.probeOn = h.probe.Value;
+            [at, ok] = parseProbes(h.at.Value);
+            if ok
+                cfg.probes.(kind) = at;
+            else
+                uialert(fig, 'Type probe positions as numbers separated by commas, for example 25, 50, 75.', 'Probe', 'Icon', 'warning');
+            end
+        end
         if isempty(strtrim(h.name.Value))
             h.name.Value = old.title;
         end
         cfg.title = strtrim(h.name.Value);
         plotTabs(k).cfg = cfg;
+        fillProbeControls(k);
         tb.Title = cfg.title;
         drawTabBar();
         setDirty(true);
@@ -3590,6 +3953,10 @@ end
         end
         cfg = PLOTS{q, 3};
         cfg.title = PLOTS{q, 1};
+        if ~isempty(S.res) && ~any(isfinite(S.res.vInv)) && isfield(cfg, 'x')     % no inverter data: GNSS speed instead
+            cfg.x = strrep(cfg.x, 'inv', 'gnss');
+            cfg.y = unique(strrep(cfg.y, 'inv', 'gnss'), 'stable');
+        end
         n = 1;
         while ismember(cfg.title, names)
             n = n + 1;
@@ -3833,6 +4200,9 @@ end
             if isfield(list{q}, 'lap') && isnumeric(list{q}.lap)
                 list{q}.lap = 'all';
             end
+            if isfield(list{q}, 'ref')
+                list{q}.ref = [];
+            end
         end
         setpref('IMUAnalyser', 'tabs', jsonencode(struct('tabs', {list})));
     end
@@ -3884,7 +4254,18 @@ end
             k = findPlotTab(sel);
             p = plotTabs(k);
             r = plotRuns(k);
-            plotXY(figure('Name', [p.cfg.title ' - ' base]), S.res, r, p.cfg, plotLaps(k, r));
+            [~, axs] = plotXY(figure('Name', [p.cfg.title ' - ' base]), S.res, r, p.cfg, plotLaps(k, r));
+            if ~isempty(p.probe.C)
+                kind = probeAxis(p.cfg.x);
+                plotProbes(axs, p.cfg.probes.(kind), kind);
+            end
+            if ~isempty(p.peak.K)                              % they follow the zoom there too
+                K = p.peak.K;
+                hP = plotPeaks(axs, K, max([K.curve]) == 1);
+                follow = @(ruler, ~) movePeaks(hP, K, peakPoints(K, ruler.Limits), p.cfg.peaks);
+                axs(1).XAxis.LimitsChangedFcn = follow;
+                follow(axs(1).XAxis, []);
+            end
         else
             uialert(fig, 'Pick a tab with a plot (any tab except Corners and Log).', ...
                 'No plot on this tab', 'Icon', 'info');
@@ -3957,7 +4338,7 @@ end
         end
 
         try
-            writeResultsXlsx(xl, S.view, cornerMask(), S.cValid, handFor(S.view));
+            writeResultsXlsx(xl, S.view, cornerMask(), S.cValid, handFor(S.view), probeSheets());
         catch err
             delete(cleanup);
             uialert(fig, sprintf('The plots were saved, but not %s:\n%s', [base '_results.xlsx'], err.message), 'Export');
@@ -3969,6 +4350,17 @@ end
             what = sprintf('the %d selected runs', numel(S.sel));
         end
         uialert(fig, sprintf('Saved the plots on your open tabs and %s (%s) to\n%s', [base '_results.xlsx'], what, folder), 'Export done', 'Icon', 'success');
+    end
+
+    function P = probeSheets()
+        % The probe tables of the open plot tabs, for the spreadsheet: {tab name, table}
+        P = cell(0, 2);
+        for k = 1:numel(plotTabs)
+            p = plotTabs(k);
+            if ~isempty(p.probe.C) && ~isempty(p.cfg.probes.(probeAxis(p.cfg.x)))
+                P(end + 1, :) = {p.cfg.title, probeTable(S.res, p.probe.C, p.cfg, probeRef(k))}; %#ok<AGROW>
+            end
+        end
     end
 
     % ---- 3.19 Draggable dividers (and the window's mouse callbacks) ----------
@@ -4002,7 +4394,13 @@ end
         if k == 0
             if tabs.SelectedTab == tabRuns
                 editorDown();
+            else
+                probeDown();
             end
+            return;
+        end
+        if k == 1 && strcmp(fig.SelectionType, 'open')         % double-click
+            showLeft(~left.Visible);
             return;
         end
         drag.active = k;
@@ -4039,13 +4437,21 @@ end
                 editorMove();
             else
                 fig.Pointer = 'arrow';
+                probeMove();
             end
             return;
         end
         % how far the divider has moved, kept within the limits of each side
         dx = fig.CurrentPoint(1) - drag.x0;
         if drag.active == 1
-            dx = min(max(drag.w0 + dx, 260), fig.Position(3) - 400) - drag.w0;
+            if ~left.Visible                                   % hidden: a pull to the right brings it back
+                w = (dx > 20) * leftFits();
+            elseif drag.w0 + dx < 150                          % far enough left: hide it
+                w = 0;
+            else
+                w = min(max(drag.w0 + dx, 260), fig.Position(3) - 400);
+            end
+            dx = w - drag.w0;
         elseif drag.active == 3
             dx = drag.w0 - min(max((drag.w0 - dx) / drag.total, 0.2), 0.8) * drag.total;
         else
@@ -4063,7 +4469,11 @@ end
         end
         drag.ghost = [];
         if drag.active == 1
-            main.ColumnWidth = {drag.w0 + drag.dx, 8, '1x'};
+            w = drag.w0 + drag.dx;
+            if left.Visible && w > 0
+                leftWidth = w;
+            end
+            showLeft(w > 0);
         elseif drag.active == 2
             lapGrid.ColumnWidth = {'1x', 8, drag.w0 - drag.dx};
         elseif drag.active == 3
@@ -4074,6 +4484,18 @@ end
         end
         drag.active = 0;
         editorUp();
+        probeUp();
+    end
+
+    function showLeft(on)
+        % Show the left panel at its last width, or hide it (the grey bar stays)
+        left.Visible = on;
+        main.ColumnWidth = {on * leftFits(), 8, '1x'};
+    end
+
+    function w = leftFits()
+        % The left panel's width, less if the window has become too small for it
+        w = max(min(leftWidth, fig.Position(3) - 400), 150);
     end
 
 end

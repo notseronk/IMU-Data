@@ -16,6 +16,9 @@ switch name
     % start of a run on a map
     case 'start'
         c = [0.20 0.78 0.35];
+    % probe lines on a plot tab
+    case 'probe'
+        c = [0.95 0.55 0.10];
     % lap line on a map
     case 'lapLine'
         c = [0.85 0.10 0.10];
