@@ -89,6 +89,25 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             testCase.verifyEqual(T.('Distance (m)'), 50 / 3, 'AbsTol', 0.05);
         end
 
+        function gnssQualityHoldsTheLastValue(testCase)
+            % Values at 0, 0.5 and 5 s: held, but not across the 4.5 s gap; mm become m
+            t = [0; 0.4; 0.6; 3; 5; 6];
+            s = @(d) struct('t', [0; 0.5; 5], 'd', d);
+            [sats, hAcc, pdop] = gnssQuality(struct('sats', s([7; 6; 5]), 'hacc', s([1300; 1400; 4800])), t);
+            testCase.verifyEqual(sats, [7; 7; NaN; NaN; 5; NaN]);
+            testCase.verifyEqual(hAcc, [1.3; 1.3; NaN; NaN; 4.8; NaN], 'AbsTol', 1e-9);
+            testCase.verifyTrue(all(isnan(pdop)));                       % not logged
+        end
+
+        function channelsOfAGroupAreTogether(testCase)
+            [~, ~, items, keys, groups] = plotTabItems([]);
+            testCase.verifyEqual(numel(keys), numel(unique(keys)));
+            testCase.verifyEqual([numel(items), numel(groups)], numel(keys) * [1 1]);
+            g = groups(~strcmp(groups, ''));
+            changes = 1 + nnz(~strcmp(g(1:end - 1), g(2:end)));
+            testCase.verifyEqual(changes, numel(unique(g)));
+        end
+
         function probesAreKeptWhenSaved(testCase)
             % Through JSON, as in the splits file: one, several and no probes
             for at = {25, [25 50 75], zeros(1, 0)}

@@ -49,7 +49,7 @@ elseif isempty(cfg.y)
     msg = 'Tick one or more channels on the left';
 elseif isempty(y)
     msg = 'This log has no data for the ticked channels';
-elseif ismember(cfg.x, {'inv', 'slip', 'roll', 'pitch', 'thr', 'brk', 'str'}) && ~ismember(cfg.x, yKeys)
+elseif ismember(cfg.x, {'inv', 'slip', 'roll', 'pitch', 'thr', 'brk', 'str', 'sats', 'hacc', 'pdop'}) && ~ismember(cfg.x, yKeys)
     msg = 'This log has no data for the x axis channel';
 end
 if ~isempty(msg)
@@ -197,7 +197,8 @@ end
 
 % y labels, legends (names can change with the same lines: other runs, laps)
 relabel = ~reuse || nR > 1;
-common = struct('kmh', 'Speed (km/h)', 'g', 'g', 'm', 'Radius (m)', 'degs', 'Yaw rate (deg/s)', 'deg', 'Angle (deg)', 'lap', 'Lap', 'pct', 'Pedals, steering (%)');
+common = struct('kmh', 'Speed (km/h)', 'g', 'g', 'm', 'Radius (m)', 'degs', 'Yaw rate (deg/s)', 'deg', 'Angle (deg)', 'lap', 'Lap', 'pct', 'Pedals, steering (%)', ...
+    'sats', 'Satellites', 'acc', 'GNSS accuracy (m)', 'pdop', 'PDOP');
 for u = 1:nU * relabel
     in = find(strcmp(unit, units{u}));
     txt = common.(regexprep(units{u}, '\W', ''));

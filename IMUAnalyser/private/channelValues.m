@@ -64,6 +64,18 @@ switch key
         c = res.steering(jj);
         lbl = 'Steering (% of full lock, + = right)';
         unit = 'pct';
+    case 'sats'
+        c = res.gnssSats(jj);
+        lbl = 'Satellites';
+        unit = 'sats';
+    case 'hacc'
+        c = res.gnssAcc(jj);
+        lbl = 'GNSS accuracy (m)';
+        unit = 'acc';
+    case 'pdop'
+        c = res.gnssPdop(jj);
+        lbl = 'PDOP';
+        unit = 'pdop';
     case 'lapNo'
         c = res.lapOf(jj);
         c(c == 0) = NaN;

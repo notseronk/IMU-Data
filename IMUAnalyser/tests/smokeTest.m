@@ -127,6 +127,9 @@ end
 if isfile(fullfile(appDir, 'private', 'probeTable.m'))      % (not in versions before the probes)
     step('probes on a plot tab', @probes);
 end
+if isfile(fullfile(appDir, 'private', 'gnssQuality.m'))     % (not in versions before the channel groups)
+    step('tick a channel group', @channelGroup);
+end
 step('export', @export);          % last: its message stays open and blocks clicks
 copyfile(fullfile(work, 'log', 'bicester.splits.json'), fullfile(outDir, 'saved.splits.json'));
 A = getA();  res = A.res;
@@ -250,6 +253,29 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         assert(size(tbl.Data, 1) == 2, 'The table should have a row per probe');
         tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
         pick(2);                               % as before this step, so Export can be compared with older versions
+    end
+
+    function channelGroup()
+        % tick, then untick, a whole group on a new plot, and close the plot
+        press('Speed vs time');  drawnow;
+        tg = findall(fig, 'Type', 'uitabgroup');
+        [~, k] = max(arrayfun(@(g) numel(g.Children), tg));
+        tb = tg(k).SelectedTab;
+        list = findall(tb, 'Type', 'uicheckboxtree');
+        heads = list.Children;
+        speed = heads(strcmp({heads.Text}, 'Speed'));
+        gnss = heads(strcmp({heads.Text}, 'GNSS quality'));
+        list.CheckedNodes = [reshape(list.CheckedNodes, [], 1); gnss; gnss.Children(:)];
+        list.CheckedNodesChangedFcn(list, []);  drawnow;
+        assert(numel(findall(tb, 'Type', 'axes')) == 4, 'Speed and three GNSS units should give four panels');
+        exportapp(fig, fullfile(outDir, 'channel_groups.png'));
+        list.CheckedNodes = speed.Children(1);
+        list.CheckedNodesChangedFcn(list, []);  drawnow;
+        assert(isscalar(findall(tb, 'Type', 'axes')), 'Unticking the group left its panels');
+        shut = findall(tb, 'Type', 'uibutton', 'Text', 'Close tab');
+        shut.ButtonPushedFcn(shut, []);
+        tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
+        pick(2);
     end
 
     % ---- helpers ---------------------------------------------------------

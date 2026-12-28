@@ -91,9 +91,12 @@ ROLES = {
     'Inverter right', hex2dec('1B1'), 'speed_rpm | Right Speed',                                                 false
     'GNSS position',  hex2dec('D1'),  'latitude, longitude | Latitude, Longitude',                               false
     'Driver inputs',  hex2dec('1B9'), 'app, brake, steering | APP, Brake, Steering',                               false
+    'GNSS satellites', hex2dec('D3'), 'satellites | Sats',                                                        false
+    'GNSS accuracy',  hex2dec('D3'),  'hacc',                                                                     false
+    'GNSS PDOP',      hex2dec('D3'),  'pdop',                                                                     false
     };
 % Field name each role is stored under in "sig" (same order as ROLES)
-ROLE_FIELDS = {'spd', 'utc', 'acc', 'gyr', 'invL', 'invR', 'pos', 'drv'};
+ROLE_FIELDS = {'spd', 'utc', 'acc', 'gyr', 'invL', 'invR', 'pos', 'drv', 'sats', 'hacc', 'pdop'};
 
 % Settings shown in the editable Settings table. The key is the field name
 % used in the analysis (P.<key>).
@@ -3340,7 +3343,7 @@ end
         if isnumeric(cfg.start)
             h.startV.Value = min(max(cfg.start, 0.1), 500);
         end
-        lb = uilabel(c, 'Text', 'Y axis: tick one or more channels');
+        lb = uilabel(c, 'Text', 'Y axis: tick channels, or a whole group');
         lb.Layout.Column = [1 2];
         h.y = uitree(c, 'checkbox', 'CheckedNodesChangedFcn', edited);
         h.y.Layout.Column = [1 2];
@@ -3431,7 +3434,7 @@ end
             h.lap.ItemsData = vals;
             h.lap.Value = now;
         end
-        [xi, xk, yi, yk] = plotTabItems(V);
+        [xi, xk, yi, yk, yg] = plotTabItems(V);
         if ~ismember(cfg.x, xk)                                % saved channel this log doesn't have
             xi{end + 1} = [cfg.x ' (not in this log)'];
             xk{end + 1} = cfg.x;
@@ -3439,19 +3442,45 @@ end
         h.x.Items = xi;
         h.x.ItemsData = xk;
         h.x.Value = cfg.x;
-        have = {};
-        if ~isempty(h.y.Children)
-            have = {h.y.Children.NodeData};
-        end
-        if ~isequal(have, yk)
+        nodes = channelNodes(h.y);
+        fresh = ~isequal(arrayfun(@(nd) nd.NodeData, nodes, 'UniformOutput', false), yk);
+        if fresh
             delete(h.y.Children);
+            nodes = gobjects(1, numel(yk));
             for q = 1:numel(yk)
-                uitreenode(h.y, 'Text', yi{q}, 'NodeData', yk{q});
+                parent = h.y;
+                if ~isempty(yg{q})
+                    parent = findobj(h.y.Children, 'flat', 'Text', yg{q});
+                    if isempty(parent)
+                        parent = uitreenode(h.y, 'Text', yg{q});
+                    end
+                end
+                nodes(q) = uitreenode(parent, 'Text', yi{q}, 'NodeData', yk{q});
             end
         end
-        kids = h.y.Children;
-        h.y.CheckedNodes = kids(ismember({kids.NodeData}, cfg.y));
+        on = ismember(yk, cfg.y);
+        h.y.CheckedNodes = nodes(on);
+        if fresh                                               % open the groups in use; later the user's own choice stays
+            for nd = nodes(on)
+                if nd.Parent ~= h.y
+                    expand(nd.Parent);
+                end
+            end
+        end
         fillProbeControls(k);
+    end
+
+    function nodes = channelNodes(tr)
+        % The channels in a plot tab's y list, top to bottom, without the
+        % group headings (which have no NodeData)
+        nodes = gobjects(1, 0);
+        for top = reshape(tr.Children, 1, [])
+            if isempty(top.NodeData)
+                nodes = [nodes, reshape(top.Children, 1, [])]; %#ok<AGROW>
+            else
+                nodes = [nodes, top]; %#ok<AGROW>
+            end
+        end
     end
 
     function fillProbeControls(k)
@@ -3811,11 +3840,13 @@ end
         k = findPlotTab(tb);
         h = plotTabs(k).h;
         old = plotTabs(k).cfg;
-        nodes = h.y.Children;
-        listed = {nodes.NodeData};
+        nodes = channelNodes(h.y);
+        listed = arrayfun(@(nd) nd.NodeData, nodes, 'UniformOutput', false);
         ticked = {};
-        if ~isempty(h.y.CheckedNodes)
-            ticked = {h.y.CheckedNodes.NodeData};
+        for nd = reshape(h.y.CheckedNodes, 1, [])
+            if ~isempty(nd.NodeData)                           % not a group heading
+                ticked{end + 1} = nd.NodeData; %#ok<AGROW>
+            end
         end
         cfg = old;
         cfg.x = h.x.Value;
