@@ -259,8 +259,11 @@ tabCorners  = uitab(tabs, 'Title', 'Corners');
 % tl / axs = what is drawn, view = key and full x range of the last drawing,
 % probe = its probes as drawn (see showProbes): C curves they read, h lines,
 % cursor line under the pointer, drag = the probe being dragged (0 = none).
-plotTabs = struct('tab', {}, 'cfg', {}, 'h', {}, 'tl', {}, 'axs', {}, 'view', {}, 'probe', {});
+% peak = its max / min marks as drawn (see showPeaks): K the lines at every
+% sample, h the marks and their values.
+plotTabs = struct('tab', {}, 'cfg', {}, 'h', {}, 'tl', {}, 'axs', {}, 'view', {}, 'probe', {}, 'peak', {});
 NO_PROBES = struct('C', [], 'h', gobjects(0), 'cursor', gobjects(0), 'drag', 0);
+NO_PEAKS = struct('K', [], 'h', gobjects(0));
 
 % Lat g vs radius, Apex speed: one plot each
 g = uigridlayout(tabGvsR, [1 1]);      axGR   = uiaxes(g);
@@ -719,7 +722,9 @@ end
             delete(plotTabs(k).h.panel.Children);
             setappdata(plotTabs(k).h.panel, 'plotXY', []);
             plotTabs(k).probe = NO_PROBES;
+            plotTabs(k).peak = NO_PEAKS;
             plotTabs(k).h.table.Data = {};
+            plotTabs(k).h.peakTable.Data = {};
         end
     end
 
@@ -3299,8 +3304,8 @@ end
 
     % ---- 3.16 Plot tabs -----------------------------------------------------
     % Each has its own controls on the left (name, run, x axis, start, channels
-    % to tick, layout, style, probes) and its plot on the right, with the probe
-    % table under it. Its choices are kept in
+    % to tick, layout, style, probes, max / min) and its plot on the right, with
+    % the probe and max / min tables under it. Its choices are kept in
     % plotTabs(k).cfg and saved with the log or session.
     function k = findPlotTab(tb)
         k = find(arrayfun(@(p) p.tab == tb, plotTabs), 1);
@@ -3313,11 +3318,11 @@ end
         addTabMenu(tb);
         g1 = uigridlayout(tb, [1 2]);
         g1.ColumnWidth = {250, '1x'};
-        c = uigridlayout(g1, [12 2]);
+        c = uigridlayout(g1, [13 2]);
         c.Padding = [0 0 0 0];
         c.RowSpacing = 5;
         c.ColumnWidth = {58, '1x'};
-        c.RowHeight = {24, 24, 24, 24, 24, 20, '1x', 24, 24, 24, 24, 26};
+        c.RowHeight = {24, 24, 24, 24, 24, 20, '1x', 24, 24, 24, 24, 24, 26};
         edited = @(~, ~) onPlotEdit(tb);
         h = struct();
         uilabel(c, 'Text', 'Name:');
@@ -3367,6 +3372,11 @@ end
         uilabel(c, 'Text', 'Gaps to:');
         h.ref = uidropdown(c, 'Items', {'-'}, 'ItemsData', {0}, 'ValueChangedFcn', @(~, ~) onProbeRef(tb), ...
             'Tooltip', 'The run or lap the gaps in the probe table are measured from');
+        uilabel(c, 'Text', 'Max/min:');
+        h.peaks = uidropdown(c, 'Items', {'Off', 'Max', 'Min', 'Max and min'}, 'ItemsData', {'off', 'max', 'min', 'both'}, ...
+            'Value', cfg.peaks, 'ValueChangedFcn', edited, 'Tooltip', ...
+            ['Mark the highest / lowest recorded sample of each line in the part of the x axis on show. Nothing is filtered: ', ...
+            'if it is a spike, zoom in past it. While this is on, zooming and dragging move the x axis only.']);
         btns = uigridlayout(c, [1 2]);
         btns.Padding = [0 0 0 0];
         btns.ColumnSpacing = 6;
@@ -3374,12 +3384,13 @@ end
         uibutton(btns, 'Text', 'Duplicate', 'ButtonPushedFcn', @(~, ~) onDuplicatePlot(tb), ...
             'Tooltip', 'New plot tab starting from this one');
         uibutton(btns, 'Text', 'Close tab', 'ButtonPushedFcn', @(~, ~) onCloseTab(tb));
-        h.right = uigridlayout(g1, [2 1]);
+        h.right = uigridlayout(g1, [3 1]);
         h.right.Padding = [0 0 0 0];
-        h.right.RowHeight = {'1x', 0};                         % the table's row opens with the probes
+        h.right.RowHeight = {'1x', 0, 0};                      % a table's row opens with the probes, or max / min
         h.panel = uipanel(h.right, 'BorderType', 'none');
         h.table = uitable(h.right, 'RowName', {});
-        plotTabs(end + 1) = struct('tab', tb, 'cfg', cfg, 'h', h, 'tl', [], 'axs', [], 'view', [], 'probe', NO_PROBES);
+        h.peakTable = uitable(h.right, 'RowName', {});
+        plotTabs(end + 1) = struct('tab', tb, 'cfg', cfg, 'h', h, 'tl', [], 'axs', [], 'view', [], 'probe', NO_PROBES, 'peak', NO_PEAKS);
         S.stale = [S.stale, tb];
         fillPlotTab(numel(plotTabs));
     end
@@ -3649,6 +3660,55 @@ end
         end
         plotTabs(k) = p;
         showProbes(k);
+        showPeaks(k);
+    end
+
+    function showPeaks(k)
+        % Max / min marks and table of plot tab k, on the plot just drawn.
+        % They are worked out again each time the x axis is zoomed.
+        p = plotTabs(k);
+        delete(p.peak.h(isgraphics(p.peak.h)));
+        p.peak = NO_PEAKS;
+        on = ~strcmp(p.cfg.peaks, 'off');
+        if on
+            r = plotRuns(k);
+            p.peak.K = peakLines(S.res, r, plotLaps(k, r), p.cfg);
+            on = ~isempty(p.peak.K);
+        end
+        for ax = p.axs                                         % x only, so a mark never goes off the top
+            ax.InteractionOptions.LimitsDimensions = 'xyz';
+            if on
+                ax.InteractionOptions.LimitsDimensions = 'x';
+            end
+        end
+        n = 0;
+        if on
+            n = max([p.peak.K.curve]);
+        end
+        many = n > 1;                                          % several runs or laps: table instead of labels
+        p.h.right.RowHeight{3} = many * min(180, 50 + 22 * n);
+        p.h.peakTable.Data = {};
+        p.axs(1).XAxis.LimitsChangedFcn = '';
+        if on
+            p.peak.h = plotPeaks(p.axs, p.peak.K, ~many);
+            tb = p.tab;
+            p.axs(1).XAxis.LimitsChangedFcn = @(~, ~) followPeaks(findPlotTab(tb));
+        end
+        plotTabs(k) = p;
+        followPeaks(k);
+    end
+
+    function followPeaks(k)
+        % The marks and table of plot tab k, for the part of the x axis on show
+        if isempty(k) || isempty(plotTabs(k).peak.K) || ~all(isgraphics(plotTabs(k).peak.h(:))), return; end
+        p = plotTabs(k);
+        pts = peakPoints(p.peak.K, p.axs(1).XLim);
+        movePeaks(p.peak.h, p.peak.K, pts, p.cfg.peaks);
+        if max([p.peak.K.curve]) > 1
+            [D, heads] = peakCells(p.peak.K, pts, p.cfg);
+            p.h.peakTable.ColumnName = heads;
+            p.h.peakTable.Data = D;
+        end
     end
 
     function showProbes(k)
@@ -3852,6 +3912,7 @@ end
         cfg.x = h.x.Value;
         cfg.layout = h.layout.Value;
         cfg.style = h.style.Value;
+        cfg.peaks = h.peaks.Value;
         % channels in list order; ones this log lacks stay chosen for logs that have them
         cfg.y = [listed(ismember(listed, ticked)), old.y(~ismember(old.y, listed))];
         cfg.start = h.start.Value;
@@ -4195,6 +4256,13 @@ end
             if ~isempty(p.probe.C)
                 kind = probeAxis(p.cfg.x);
                 plotProbes(axs, p.cfg.probes.(kind), kind);
+            end
+            if ~isempty(p.peak.K)                              % they follow the zoom there too
+                K = p.peak.K;
+                hP = plotPeaks(axs, K, max([K.curve]) == 1);
+                follow = @(ruler, ~) movePeaks(hP, K, peakPoints(K, ruler.Limits), p.cfg.peaks);
+                axs(1).XAxis.LimitsChangedFcn = follow;
+                follow(axs(1).XAxis, []);
             end
         else
             uialert(fig, 'Pick a tab with a plot (any tab except Corners and Log).', ...

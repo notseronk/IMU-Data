@@ -62,6 +62,33 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             testCase.verifyEqual(max(oneRun.YData), 2 * 3.6, 'AbsTol', 1e-9);      % run 2 is at 2 m/s
         end
 
+        function peaksAreThePlainHighestAndLowestInView(testCase)
+            % Run 2 (20 s at 2 m/s) with one sample jumping to 9 m/s: found when it
+            % is in view, although the plot skips it; not when zoomed past
+            res = threeRuns();
+            res.vG(3003) = 9;
+            res.vG(3500) = 1;
+            cfg = plotTabCfg(struct('x', 'tRunS', 'y', {{'gnss'}}, 'peaks', 'both'));
+            K = peakLines(res, 2, 0, cfg);
+            t0 = res.t(res.runStart(2));
+            P = peakPoints(K, [0 20]);
+            testCase.verifyEqual([P.max P.xMax P.min P.xMin], ...
+                [9 * 3.6, res.t(3003) - t0, 3.6, res.t(3500) - t0], 'AbsTol', 1e-9);
+            P = peakPoints(K, res.t(3003) - t0 + [0.005 1]);
+            testCase.verifyEqual([P.max P.min], [7.2 7.2], 'AbsTol', 1e-9);
+            P = peakPoints(K, [100 200]);                                % nothing in view
+            testCase.verifyTrue(all(isnan([P.max P.xMax P.min P.xMin])));
+        end
+
+        function peaksChoiceIsKeptWhenSaved(testCase)
+            for w = {'off', 'max', 'min', 'both'}
+                c = plotTabCfg(jsondecode(jsonencode(plotTabCfg(struct('peaks', w{1})))));
+                testCase.verifyEqual(c.peaks, w{1});
+            end
+            testCase.verifyEqual(plotTabCfg(struct('title', 'old')).peaks, 'off');
+            testCase.verifyEqual(plotTabCfg(struct('peaks', 'junk')).peaks, 'off');
+        end
+
         function startSpeedIsTheOneThatGoesFastest(testCase)
             % Run 1 creeps to 4 m/s, stops, then goes at 3 m/s^2 from 20 s
             res = madeUpLaunch();

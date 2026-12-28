@@ -130,6 +130,9 @@ end
 if isfile(fullfile(appDir, 'private', 'gnssQuality.m'))     % (not in versions before the channel groups)
     step('tick a channel group', @channelGroup);
 end
+if isfile(fullfile(appDir, 'private', 'peakPoints.m'))      % (not in versions before max / min)
+    step('max / min on a plot tab', @peaks);
+end
 step('export', @export);          % last: its message stays open and blocks clicks
 copyfile(fullfile(work, 'log', 'bicester.splits.json'), fullfile(outDir, 'saved.splits.json'));
 A = getA();  res = A.res;
@@ -250,6 +253,7 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         ax = findall(tb, 'Type', 'axes');
         assert(startsWith(ax.XLabel.String, 'Distance since 30 km/h'), 'Start at a speed did not take effect');
         tbl = findall(tb, 'Type', 'uitable');
+        tbl = tbl(arrayfun(@(q) iscell(q.ColumnName) && ~isempty(q.ColumnName) && startsWith(q.ColumnName{1}, 'Probe'), tbl));
         assert(size(tbl.Data, 1) == 2, 'The table should have a row per probe');
         tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
         pick(2);                               % as before this step, so Export can be compared with older versions
@@ -272,6 +276,34 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         list.CheckedNodes = speed.Children(1);
         list.CheckedNodesChangedFcn(list, []);  drawnow;
         assert(isscalar(findall(tb, 'Type', 'axes')), 'Unticking the group left its panels');
+        shut = findall(tb, 'Type', 'uibutton', 'Text', 'Close tab');
+        shut.ButtonPushedFcn(shut, []);
+        tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
+        pick(2);
+    end
+
+    function peaks()
+        % laps overlaid, with max and min: a table row per lap, that follows a zoom
+        pick(9);  press('Speed vs time');  drawnow;           % a skidpad run, with several laps
+        tg = findall(fig, 'Type', 'uitabgroup');
+        [~, k] = max(arrayfun(@(g) numel(g.Children), tg));
+        tb = tg(k).SelectedTab;
+        dd = findall(tb, 'Type', 'uidropdown');
+        lap = dd(arrayfun(@(q) any(strcmp(q.Items, 'Whole run')), dd));
+        lap.Value = -2;  lap.ValueChangedFcn(lap, []);
+        mark = dd(arrayfun(@(q) isequal(q.ItemsData, {'off', 'max', 'min', 'both'}), dd));
+        mark.Value = 'both';  mark.ValueChangedFcn(mark, []);  drawnow;
+        tbl = findall(tb, 'Type', 'uitable');
+        tbl = tbl(arrayfun(@(q) size(q.Data, 1) > 1, tbl));
+        assert(isscalar(tbl), 'No max / min table for overlaid laps');
+        exportapp(fig, fullfile(outDir, 'max_min_laps.png'));
+        whole = tbl.Data;
+        ax = findall(tb, 'Type', 'axes');
+        ax(1).XLim = ax(1).XLim(2) * [0.4 0.5];  drawnow;  pause(0.5);
+        assert(~isequal(tbl.Data, whole), 'The max / min table did not follow the zoom');
+        lap.Value = 0;  lap.ValueChangedFcn(lap, []);  drawnow;
+        assert(isempty(tbl.Data), 'One line should have labels, not a table');
+        exportapp(fig, fullfile(outDir, 'max_min_run.png'));
         shut = findall(tb, 'Type', 'uibutton', 'Text', 'Close tab');
         shut.ButtonPushedFcn(shut, []);
         tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
