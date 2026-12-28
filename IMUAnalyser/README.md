@@ -130,7 +130,7 @@ Click any other plot point for a data tip with its details (run, lap, time, g, s
    of the lap length it's flagged *mis-cut*.
    With a **lap line** (needs GNSS position, 0xD1): a lap starts each time the car
    crosses the line in the run's main direction (crossing time interpolated between
-   fixes; crossings < 8 s apart ignored). Draw it right across the track; the leg
+   fixes; crossings < 4 s apart ignored). Draw it right across the track; the leg
    driven the other way is ignored. A lap is flagged *mis-cut* if it's more than 10 %
    off the run's median lap length (missed crossing, pit lane, off). Each run has its
    own lap line (or none); a run that doesn't cross its line at least twice keeps its
@@ -173,7 +173,7 @@ The defaults match the August 2025 report.
 | Yaw rate that defines a corner / Min corner duration / Min corner peak lateral g | 12 °/s / 0.5 s / 0.3 g | Corner detection |
 | Hairpin radius from / to | 3 / 5 m | Hairpins highlighted on Apex speed |
 | Lap must close within (at least / % of lap length) | 5 m / 4 % | Mis-cut gyro laps |
-| Lap line laps: length within (% of median) / Lap line: shortest lap | 10 % / 8 s | Mis-cut lap-line laps; crossings closer together are ignored |
+| Lap line laps: length within (% of median) / Lap line: shortest lap | 10 % / 4 s | Mis-cut lap-line laps; crossings closer together are ignored |
 | Skidpad: yaw rate that counts as circling / circles in a row, each way | 15 °/s / 1.5 | Skidpad detection |
 | Corner match tolerance (fraction of lap) | 0.08 | Naming corners on each lap |
 | Gearbox ratio (motor:wheel) | 14 | Wheel speed from motor RPM |

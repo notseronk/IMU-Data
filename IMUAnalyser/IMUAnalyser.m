@@ -111,7 +111,7 @@ SETTINGS = {
     'lapCloseMax',      'Lap must close within (at least)',            5,    'm'
     'lapClosePct',      'Lap must close within (% of lap length)',     4,    '%'
     'lapLenPct',        'Lap line laps: length within (% of median)',  10,   '%'
-    'lapMinS',          'Lap line: shortest lap',                      8,    's'
+    'lapMinS',          'Lap line: shortest lap',                      4,    's'
     'skidYaw',          'Skidpad: yaw rate that counts as circling',   15,   'deg/s'
     'skidTurns',        'Skidpad: circles in a row, each way',         1.5,  '-'
     'cornerMatchFrac',  'Corner match tolerance (fraction of lap)',    0.08, '-'
