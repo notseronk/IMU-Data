@@ -169,6 +169,8 @@ left = uigridlayout(main, [6 1]);
 left.Layout.Column = 1;
 mainSplit = uipanel(main, 'BackgroundColor', [0.55 0.55 0.55], 'BorderType', 'none');   % drag bar
 mainSplit.Layout.Column = 2;
+mainSplit.Tooltip = 'Drag to resize the left panel; double-click to hide it or bring it back';
+leftWidth = main.ColumnWidth{1};                              % the left panel's width when it is not hidden
 left.RowHeight = {22, 30, 22, '1x', 34, 34};
 left.Padding = [6 6 6 6];
 
@@ -4397,6 +4399,10 @@ end
             end
             return;
         end
+        if k == 1 && strcmp(fig.SelectionType, 'open')         % double-click
+            showLeft(~left.Visible);
+            return;
+        end
         drag.active = k;
         drag.x0 = fig.CurrentPoint(1);
         drag.dx = 0;
@@ -4438,7 +4444,14 @@ end
         % how far the divider has moved, kept within the limits of each side
         dx = fig.CurrentPoint(1) - drag.x0;
         if drag.active == 1
-            dx = min(max(drag.w0 + dx, 260), fig.Position(3) - 400) - drag.w0;
+            if ~left.Visible                                   % hidden: a pull to the right brings it back
+                w = (dx > 20) * leftFits();
+            elseif drag.w0 + dx < 150                          % far enough left: hide it
+                w = 0;
+            else
+                w = min(max(drag.w0 + dx, 260), fig.Position(3) - 400);
+            end
+            dx = w - drag.w0;
         elseif drag.active == 3
             dx = drag.w0 - min(max((drag.w0 - dx) / drag.total, 0.2), 0.8) * drag.total;
         else
@@ -4456,7 +4469,11 @@ end
         end
         drag.ghost = [];
         if drag.active == 1
-            main.ColumnWidth = {drag.w0 + drag.dx, 8, '1x'};
+            w = drag.w0 + drag.dx;
+            if left.Visible && w > 0
+                leftWidth = w;
+            end
+            showLeft(w > 0);
         elseif drag.active == 2
             lapGrid.ColumnWidth = {'1x', 8, drag.w0 - drag.dx};
         elseif drag.active == 3
@@ -4468,6 +4485,17 @@ end
         drag.active = 0;
         editorUp();
         probeUp();
+    end
+
+    function showLeft(on)
+        % Show the left panel at its last width, or hide it (the grey bar stays)
+        left.Visible = on;
+        main.ColumnWidth = {on * leftFits(), 8, '1x'};
+    end
+
+    function w = leftFits()
+        % The left panel's width, less if the window has become too small for it
+        w = max(min(leftWidth, fig.Position(3) - 400), 150);
     end
 
 end

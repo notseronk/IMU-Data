@@ -28,7 +28,8 @@ speed source, lateral-g method, thresholds: see [Settings](#settings)), **Pop ou
 map whole and on its best lap, and one Excel file
 with sheets Runs, Corners, All corner passes, Filtered corner passes (if the Corners
 tab is filtered), Laps, Log and one per plot tab with probes, for the current selection). Grey bars can be dragged
-to resize panels.
+to resize panels. To hide the session tree, drag the bar beside it far to the left or
+double-click it; drag it right or double-click it to bring the tree back.
 
 **Open… / Save / Save as…** (next to the file name):
 - **Open…** takes an MF4 log or a saved `.imusession`.

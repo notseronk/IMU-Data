@@ -132,6 +132,7 @@ if isfile(fullfile(appDir, 'private', 'gnssQuality.m'))     % (not in versions b
 end
 if isfile(fullfile(appDir, 'private', 'peakPoints.m'))      % (not in versions before max / min)
     step('max / min on a plot tab', @peaks);
+    step('hide the left panel', @leftPanel);
 end
 step('export', @export);          % last: its message stays open and blocks clicks
 copyfile(fullfile(work, 'log', 'bicester.splits.json'), fullfile(outDir, 'saved.splits.json'));
@@ -308,6 +309,25 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         shut.ButtonPushedFcn(shut, []);
         tg(k).SelectedTab = tg(k).Children(1);  tg(k).SelectionChangedFcn(tg(k), []);
         pick(2);
+    end
+
+    function leftPanel()
+        % drag the grey bar shut and open, then the same by double-click
+        main = fig.Children(arrayfun(@(q) isa(q, 'matlab.ui.container.GridLayout'), fig.Children));
+        bar = main.Children(arrayfun(@(q) isa(q, 'matlab.ui.container.Panel'), main.Children));
+        w = main.ColumnWidth{1};
+        mid = @() bar.Position(1:2) + bar.Position(3:4) / 2;
+        tc.drag(fig, mid(), [100 mid() * [0; 1]]);  drawnow;
+        assert(main.ColumnWidth{1} == 0, 'Dragging the bar left did not hide the panel');
+        exportapp(fig, fullfile(outDir, 'left_hidden.png'));
+        tc.drag(fig, mid(), mid() + [100 0]);  drawnow;
+        assert(main.ColumnWidth{1} == w, 'Dragging the bar right did not give the old width back');
+        pause(1);                              % or the press counts as a double-click with the one before
+        tc.press(fig, mid(), 'SelectionType', 'open');  drawnow;
+        assert(main.ColumnWidth{1} == 0, 'A double-click did not hide the panel');
+        pause(1);
+        tc.press(fig, mid(), 'SelectionType', 'open');  drawnow;
+        assert(main.ColumnWidth{1} == w, 'A double-click did not bring the panel back');
     end
 
     % ---- helpers ---------------------------------------------------------
