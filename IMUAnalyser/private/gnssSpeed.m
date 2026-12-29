@@ -1,5 +1,7 @@
 function [vGnss, notes] = gnssSpeed(sig, t, P)
-% GNSS ground speed in m/s on the IMU clock, with glitches removed.
+% GNSS ground speed in m/s on the IMU clock, with glitches removed. NaN where
+% there is no reading: a removed glitch is not replaced, and the 0 the
+% receiver sends before its first fix is not a speed.
 notes = {};
 raw = double(sig.spd.d(:, 1));
 scale = P.gnssSpeedScale;
@@ -15,11 +17,16 @@ if isnan(scale)
     notes{end + 1} = sprintf('GNSS speed units: auto-detected x%g to m/s', scale);
 end
 v = raw * scale;
-glitch = abs(v - movmedian(v, 41)) > 4;      % > 4 m/s away from a 4 s median
-if any(glitch) && any(~glitch)
-    v(glitch) = interp1(find(~glitch), v(~glitch), find(glitch), 'linear', 'extrap');
+tv = sig.spd.t(:);
+noFix = false(size(v));
+if isfield(sig, 'pos') && ~isempty(sig.pos) && any(sig.pos.d(:, 1) ~= 0)
+    [tp, iu] = unique(sig.pos.t(:));
+    noFix = interp1(tp, double(all(sig.pos.d(iu, 1:2) == 0, 2)), tv, 'nearest', 0) > 0;
 end
-v = movmedian(v, 5);
-vGnss = resampleTo(t, sig.spd.t, v);
-notes{end + 1} = sprintf('GNSS speed: %d glitch samples replaced, max %.1f km/h', nnz(glitch), max(vGnss) * 3.6);
+v = v(~noFix);
+tv = tv(~noFix);
+glitch = abs(v - movmedian(v, 41)) > 4;      % > 4 m/s away from a 4 s median
+v = movmedian(v(~glitch), 5);
+vGnss = resampleTo(t, tv(~glitch), v);
+notes{end + 1} = sprintf('GNSS speed: %d glitches and %d readings without a fix removed, max %.1f km/h', nnz(glitch), nnz(noFix), max(vGnss) * 3.6);
 end

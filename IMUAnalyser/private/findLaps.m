@@ -6,10 +6,11 @@ function [laps, runSel, lapFrac] = findLaps(t, yaw, yawS, v, runStart, runEnd, p
 %     (lineCrossings). A run that never crosses its line twice is cut from
 %     the gyro instead.
 %   - otherwise from the gyro (gyroLapEdges), through the first of lapStarts
-%     (times, s; optional) that is inside the run, if any
+%     (times, s; optional) that is inside the run, if any. Heading can't be
+%     followed across missing data, so each stretch without gaps is cut on its own
 % Returns laps (one row per lap, see columnIndex), the run number of every
 % sample (runSel, 0 = parked), and how far round its lap each sample is
-% (lapFrac, 0-1 by distance).
+% (lapFrac, 0-1 by distance; NaN on laps with speed missing).
 laps = zeros(0, 6);
 runSel = zeros(size(t));
 lapFrac = NaN(size(t));
@@ -41,10 +42,23 @@ for r = 1:numel(runStart)
                 k0 = find(t(ii) >= t0 - 1e-6, 1);
             end
         end
-        k = gyroLapEdges(t(ii), yaw(ii), yawS(ii), k0);
-        % each lap ends where the next starts
-        from = ii(k(1:end - 1));
-        to = ii(k(2:end));
+        from = zeros(0, 1);
+        to = from;
+        has = isfinite(yaw(ii));
+        whole = has(1:end - 1) & has(2:end) & diff(t(ii)) <= maxGap();
+        a = find([has(1); has(2:end) & ~whole]);            % stretches of data
+        b = find([has(1:end - 1) & ~whole; has(end)]);
+        for s = 1:numel(a)
+            jj = ii(a(s):b(s));
+            cutAt = [];
+            if ~isempty(k0) && k0 >= a(s) && k0 <= b(s)
+                cutAt = k0 - a(s) + 1;
+            end
+            k = gyroLapEdges(t(jj), yaw(jj), yawS(jj), cutAt);
+            % each lap ends where the next starts
+            from = [from; jj(k(1:end - 1))]; %#ok<AGROW>
+            to = [to; jj(k(2:end))]; %#ok<AGROW>
+        end
         tFrom = t(from);
         tTo = t(to);
         src = ones(numel(from), 1);
@@ -53,8 +67,10 @@ for r = 1:numel(runStart)
         % row = [run, lap number, start sample, end sample, lap time, how cut]
         laps(end + 1, :) = [r, q, from(q), to(q), tTo(q) - tFrom(q), src(q)]; %#ok<AGROW>
         jj = from(q):to(q);
-        dist = cumtrapz(t(jj), v(jj));
-        lapFrac(jj) = dist / max(dist(end), eps);
+        dist = distanceAlong(struct('t', t, 'v', v), jj);
+        if dist(end) > 0                                    % NaN: speed missing in this lap
+            lapFrac(jj) = dist / dist(end);
+        end
     end
 end
 end

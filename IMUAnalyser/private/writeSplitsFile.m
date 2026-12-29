@@ -5,7 +5,8 @@ function writeSplitsFile(fname, seg, rr, res, prepT, handKey, handVal, openTabs)
 % res: the analysis (for the clock times shown next to the run times).
 % prepT, handKey, handVal: the clock and the hand lap times as the app keeps
 % them (handKey = sample where the lap starts). openTabs: from the app.
-% Errors if the file can't be written.
+% Written to a temporary file first, so a failed save leaves the old one as it
+% was. Errors if the file can't be written.
 R = seg.runs(rr, :);
 names = seg.runName(rr);
 grp = seg.group(rr);
@@ -47,8 +48,20 @@ out = struct('log', [base '.mf4'], 'note', ['Written by IMUAnalyser. Times are s
     'start/finish are for reading only. Delete this file to start again from one run per logged stretch.'], ...
     'runsSetByHand', seg.manual || numel(rr) < size(seg.runs, 1), 'runs', {runs}, ...
     'lapStarts_s', {num2cell(seg.lapStarts(:)')}, 'handLapTimes', {hand}, 'openTabs', {openTabs});
-fid = fopen(fname, 'w', 'n', 'UTF-8');
+txt = unicode2native(jsonencode(out, 'PrettyPrint', true), 'UTF-8');
+part = [fname '.part'];
+fid = fopen(part, 'w');
 assert(fid > 0, 'can''t open the file for writing');
-c = onCleanup(@() fclose(fid));
-fprintf(fid, '%s', jsonencode(out, 'PrettyPrint', true));
+n = fwrite(fid, txt, 'uint8');
+bad = fclose(fid) ~= 0 || n ~= numel(txt);
+if ~bad
+    [ok, why] = movefile(part, fname, 'f');
+end
+if bad || ~ok
+    if bad
+        why = 'the disk may be full';
+    end
+    delete(part);
+    error('%s', why);
+end
 end

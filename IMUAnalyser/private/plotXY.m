@@ -49,7 +49,7 @@ elseif isempty(cfg.y)
     msg = 'Tick one or more channels on the left';
 elseif isempty(y)
     msg = 'This log has no data for the ticked channels';
-elseif ismember(cfg.x, {'inv', 'slip', 'roll', 'pitch', 'thr', 'brk', 'str', 'sats', 'hacc', 'pdop'}) && ~ismember(cfg.x, yKeys)
+elseif ismember(cfg.x, {'inv', 'slip', 'vert', 'roll', 'pitch', 'thr', 'brk', 'str', 'sats', 'hacc', 'pdop'}) && ~ismember(cfg.x, yKeys)
     msg = 'This log has no data for the x axis channel';
 end
 if ~isempty(msg)
@@ -150,7 +150,7 @@ for q = 1:nR
         [x, xl] = channelValues(res, cfg.x, jj, rr);
     end
     % gaps: leave a NaN row where the logger was off or a new lap starts
-    cut = diff(res.t(jj)) > 1 + step / res.fs;
+    cut = diff(res.t(jj)) > maxGap() + step / res.fs;
     if every
         cut = cut | diff(res.lapOf(jj)) ~= 0;
     end
@@ -345,7 +345,10 @@ end
 function addLegend(ax, hs, chan, runName)
 % Channel names, run names, or both if there are several of each
 [nC, nR] = size(hs);
-if nC * nR == 1, return; end                           % the axis label says it
+if nC * nR == 1                                        % the axis label says it
+    legend(ax, 'off');                                 % (one may be left from more lines)
+    return;
+end
 if nC > 1 && nC * nR > 12                              % too many to list: channels only
     legend(ax, hs(:, 1), chan, 'Location', 'northeast', 'Interpreter', 'none');
     return;

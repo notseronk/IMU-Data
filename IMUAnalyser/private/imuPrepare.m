@@ -44,7 +44,9 @@ latG = movmean(acc * latAxis', nSmooth) / 9.81;   % lateral g, + = towards insid
 % Step 2: vehicle speed, then (optionally) correct lateral g for body roll/pitch
 [v, speedTxt, vInv, msg]     = vehicleSpeed(sig, t, vGnss, yawS, P);
 notes = [notes, msg];
-[att, msg]                   = correctRollPitch(t, acc, gyro, gyroBias, up, latAxis, latG, v, fs, nSmooth, P);
+vAid = v;                                 % steadies the roll/pitch filter only: GNSS speed where wheel speed is missing
+vAid(isnan(v)) = vGnss(isnan(v));
+[att, msg]                   = correctRollPitch(t, acc, gyro, gyroBias, up, latAxis, latG, vAid, fs, nSmooth, P);
 notes = [notes, msg];
 notes = [notes, lateralGCheck(att.latG, att.latGstatic, v, vGnss, yawS, speedTxt, att.txt)];
 latG = att.latG;

@@ -30,5 +30,5 @@ acc = acc - lever * Rsv;                % back to sensor axes and subtract
 leverG = movmean(lever, nSmooth) / 9.81;
 notes = {sprintf(['  IMU position from CoG [ahead left above]: [%.2f %.2f %.2f] m. Correction applied: ', ...
     'lateral up to %.3f g (RMS %.3f g), longitudinal up to %.3f g (RMS %.3f g)'], r, ...
-    max(abs(leverG(:, 2))), sqrt(mean(leverG(:, 2) .^ 2)), max(abs(leverG(:, 1))), sqrt(mean(leverG(:, 1) .^ 2)))};
+    max(abs(leverG(:, 2))), sqrt(mean(leverG(:, 2) .^ 2, 'omitnan')), max(abs(leverG(:, 1))), sqrt(mean(leverG(:, 1) .^ 2, 'omitnan')))};
 end

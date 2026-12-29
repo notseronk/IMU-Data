@@ -29,12 +29,23 @@ w = deg2rad((G - gyroBias) * Rsv');          % angular rate, vehicle axes (rad/s
 % v x yaw rate sideways) so the accelerometer shows only gravity.
 vs = movmean(v, nS);
 aK = [gradient(vs, t), vs .* movmean(w(:, 3), nS), zeros(size(vs))];
+% Missing data. No gyro: roll and pitch are unknown there (NaN), and the filter
+% waits. No speed: the manoeuvring part is unknown, so gyro only.
+noGyro = any(~isfinite(w), 2) | any(~isfinite(f), 2);
+noAid = noGyro | any(~isfinite(aK), 2);
+fIn = f;
+fIn(noGyro, :) = 0;
+w(noGyro, :) = 0;
+aK(noAid, :) = 0;
 % Roll/pitch change slowly: run the filter on 4-sample block means (25 Hz
 % from 100 Hz) and interpolate back.
 dec = max(1, round(fs / 25));
 n   = floor(size(f, 1) / dec) * dec;
 blk = @(x) squeeze(mean(reshape(x(1:n, :), dec, n / dec, []), 1));
-fb = blk(f - aK);
+fb = blk(fIn - aK);
+blkAny = @(x) any(reshape(x(1:n), dec, []), 1)';
+noGyroB = blkAny(noGyro);
+noAidB = blkAny(noAid);
 wb = blk(w);
 tb = mean(reshape(t(1:n), dec, []), 1)';
 nb = size(fb, 1);
@@ -45,11 +56,12 @@ dt = repmat(dec / fs, nb, 1);                % fixed step: across logger-off gap
 g0 = 9.80665;
 errMag = abs(vecnorm(fb, 2, 2) - g0) / g0;
 kAcc = k * min(1, max(0, 2 - 10 * errMag));
+kAcc(noAidB) = 0;
 % Gyro bias is re-estimated while the car is steady (reading ~1 g and the
 % rate not changing), also as in complementaryFilter. The parts of that
 % test that don't depend on the running bias are worked out up front.
 mAcc = vecnorm(fb, 2, 2);
-steady = abs(mAcc - g0) <= 0.1 & all(abs(wb - [0 0 0; wb(1:end - 1, :)]) <= 0.01, 2);
+steady = abs(mAcc - g0) <= 0.1 & all(abs(wb - [0 0 0; wb(1:end - 1, :)]) <= 0.01, 2) & ~noAidB;
 an = fb ./ max(mAcc, eps);                   % measured up direction
 U  = zeros(nb, 3);
 % start level, as complementaryFilter does
@@ -105,6 +117,7 @@ for i = 1:nb
     U(i, 3) = u3;
 end
 % back to the full rate
+U(noGyroB, :) = NaN;
 U = interp1(tb, U, t, 'linear', 'extrap');
 U = U ./ vecnorm(U, 2, 2);
 att.pitch = -asind(max(-1, min(1, U(:, 1))));            % + = nose down

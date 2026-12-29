@@ -28,6 +28,10 @@ end
 Lb = res.laps(kb, :);
 jb = Lb(LAP.startIdx):Lb(LAP.endIdx);
 [xb, yb] = deadReckon(res.t, res.v, res.yaw, jb);
+if any(isnan(xb))
+    title(ax, sprintf('%s - lap %d: speed or gyro missing, so it can''t be drawn', res.runName{r}, lapNo));
+    return;
+end
 % rotate so the track's long axis is vertical
 cv = cov([xb, yb]);
 rot = pi / 2 - 0.5 * atan2(2 * cv(1, 2), cv(1, 1) - cv(2, 2));
@@ -47,7 +51,7 @@ xy = Rm * [xb'; yb'];
 plot(ax, xy(1, :), xy(2, :), '-', 'Color', [0.6 0.6 0.6], 'LineWidth', 0.5);
 [cv, cLbl, cLim, cMap] = trackColour(res, cKey, jb, r);
 hs = scatter(ax, xy(1, :), xy(2, :), 14, cv, 'filled');
-dist = cumtrapz(res.t(jb), res.v(jb));
+dist = distanceAlong(res, jb);
 addTips(hs, cLbl, cv, 'Lat g (g)', abs(res.latG(jb)), 'Long g (g)', res.lonG(jb), 'Speed (km/h)', res.v(jb) * 3.6, ...
     'Radius (m)', res.R(jb), 'Into lap (s)', res.t(jb) - res.t(jb(1)), 'Distance (m)', dist, 'Time', tStr(res, res.t(jb)));
 % named corners on this lap

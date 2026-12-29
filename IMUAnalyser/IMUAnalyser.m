@@ -142,6 +142,10 @@ S = struct( ...
     'seg',       emptySeg(), ...          % runs / names / groups / lap line (see emptySeg)
     'sel',       zeros(1, 0), ...         % runs selected in the session tree (empty = all)
     'splitNote', '', ...                  % where the runs and lap line came from (Log tab)
+    'badSplits', false, ...               % the log's saved runs could not be read (Save keeps that file)
+    'dropNote',  '', ...                  % runs the last analysis had to drop, for the message line
+    'ownSettings', {{}}, ...              % settings before a session was opened (with its own): back with the next MF4
+    'oldData',   false, ...               % prep is from an older version's session, with missing readings filled in
     'res',       [], ...                  % analysis results (see imuAnalyse)
     'view',      [], ...                  % res cut down to the selected runs (what the tabs show)
     'resVer',    0, ...                   % counts re-analyses (the editor's map redraws fully when it changes)
@@ -155,50 +159,54 @@ S = struct( ...
     'cValid',    []);                     % true for corner passes on a valid lap
 
 %% ===================== 2. USER INTERFACE ================================
-% Layout: [ left panel | drag bar | tabs ]
+% Layout: a row of buttons across the top, then [ left panel | drag bar | tabs ]
 fig = uifigure('Name', 'IMU Analyser', 'Position', fitToScreen([60 60 1450 860]));
-main = uigridlayout(fig, [1 3]);
+main = uigridlayout(fig, [2 3]);
+main.RowHeight = {32, '1x'};  main.RowSpacing = 4;  main.Padding = [6 6 6 6];
 main.ColumnWidth = {min(420, round(0.3 * fig.Position(3))), 8, '1x'};     % narrower left panel on a small screen
 main.ColumnSpacing = 2;
 
-% ---- left panel: file, session tree, buttons ---------------------------
+% ---- top bar: file, analysis and plot buttons, name of the open log ----
+% Outside the left panel, so they stay when it is hidden
+topBar = uigridlayout(main, [1 10]);  topBar.Layout.Row = 1;  topBar.Layout.Column = [1 3];
+topBar.ColumnWidth = {'fit', 'fit', 'fit', 1, 'fit', 'fit', 1, 'fit', 'fit', '1x'};
+topBar.Padding = [0 2 0 2];  topBar.ColumnSpacing = 6;
+icon = @(name) fullfile(fileparts(mfilename('fullpath')), 'private', 'icons', [name '.svg']);
+uibutton(topBar, 'Text', 'Open...', 'Icon', icon('open'), 'ButtonPushedFcn', @(~, ~) onBrowse(), ...
+    'Tooltip', 'Open a DBC-decoded MF4 log or a saved .imusession');
+saveBtn = uibutton(topBar, 'Text', 'Save', 'Icon', icon('save'), 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onSave(), 'Tooltip', ...
+    ['Save the runs, splits, names, lap line and open tabs (Ctrl+S): into the open session file, or for an MF4 ', ...
+    'into <log>.splits.json next to it, which is loaded with the log next time']);
+saveAsBtn = uibutton(topBar, 'Text', 'Save as...', 'Icon', icon('saveas'), 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onSaveAs(), 'Tooltip', ...
+    ['Save as a session file (.imusession: opens in seconds, as you left it) or as a cropped MF4 ', ...
+    '(only the runs, plus its own split file)']);
+uilabel(topBar, 'Text', '', 'BackgroundColor', [0.55 0.55 0.55]);       % a line between the groups
+analyseBtn = uibutton(topBar, 'Text', 'Analyse', 'Icon', icon('analyse'), 'Enable', 'off', ...
+    'Tooltip', 'Analyse the log again with the current settings', 'ButtonPushedFcn', @(~, ~) onAnalyse());
+uibutton(topBar, 'Text', 'Settings...', 'Icon', icon('settings'), 'Tooltip', 'Channel mapping and analysis settings', ...
+    'ButtonPushedFcn', @(~, ~) showSettings());
+uilabel(topBar, 'Text', '', 'BackgroundColor', [0.55 0.55 0.55]);
+popBtn = uibutton(topBar, 'Text', 'Pop out plot', 'Icon', icon('popout'), 'Enable', 'off', 'Tooltip', ...
+    'Open the plot on the current tab in its own resizable figure window', 'ButtonPushedFcn', @(~, ~) onPopOut());
+exportBtn = uibutton(topBar, 'Text', 'Export...', 'Icon', icon('export'), 'Enable', 'off', 'Tooltip', ...
+    'Save the plots on the open tabs as pictures, and the results as a spreadsheet', 'ButtonPushedFcn', @(~, ~) onExport());
+fileLbl = uilabel(topBar, 'Text', 'No log open', 'HorizontalAlignment', 'right', 'FontColor', [0.5 0.5 0.5]);
+
+% ---- left panel: session tree ------------------------------------------
 % Like MATLAB's Tire Manager: the tree lists the log and its runs, and
 % whatever is selected in it is what every tab shows and what the run
 % tools (Crop, Split, Merge, Delete) act on.
-left = uigridlayout(main, [6 1]);
-left.Layout.Column = 1;
+left = uigridlayout(main, [3 1]);
+left.Layout.Row = 2;  left.Layout.Column = 1;
 mainSplit = uipanel(main, 'BackgroundColor', [0.55 0.55 0.55], 'BorderType', 'none');   % drag bar
-mainSplit.Layout.Column = 2;
+mainSplit.Layout.Row = 2;  mainSplit.Layout.Column = 2;
 mainSplit.Tooltip = 'Drag to resize the left panel; double-click to hide it or bring it back';
 leftWidth = main.ColumnWidth{1};                              % the left panel's width when it is not hidden
-left.RowHeight = {22, 30, 22, '1x', 34, 34};
+left.RowHeight = {22, '1x', 34};
 left.Padding = [6 6 6 6];
-
-uilabel(left, 'Text', 'Log (DBC-decoded MF4) or saved session', 'FontWeight', 'bold');
-fileRow = uigridlayout(left, [1 4]);  fileRow.ColumnWidth = {'1x', 62, 52, 72};  fileRow.Padding = [0 0 0 0];
-fileRow.ColumnSpacing = 4;
-fileEdit = uieditfield(fileRow, 'text', 'Editable', 'off');
-uibutton(fileRow, 'Text', 'Open...', 'ButtonPushedFcn', @(~, ~) onBrowse(), ...
-    'Tooltip', 'Open an MF4 log or a saved .imusession');
-saveBtn = uibutton(fileRow, 'Text', 'Save', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onSave(), 'Tooltip', ...
-    ['Save the runs, splits, names, lap line and open tabs (Ctrl+S): into the open session file, or for an MF4 ', ...
-    'into <log>.splits.json next to it, which is loaded with the log next time']);
-saveAsBtn = uibutton(fileRow, 'Text', 'Save as...', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onSaveAs(), 'Tooltip', ...
-    ['Save as a session file (.imusession: opens in seconds, as you left it) or as a cropped MF4 ', ...
-    '(only the runs, plus its own split file)']);
-
 uilabel(left, 'Text', 'Session (select runs; Ctrl/Shift-click for several)', 'FontWeight', 'bold');
 tree = uitree(left, 'Multiselect', 'on', 'SelectionChangedFcn', @(~, ~) onTreeSelect());
-
-btnRow = uigridlayout(left, [1 4]);  btnRow.Padding = [0 0 0 0];  btnRow.ColumnSpacing = 6;
-analyseBtn = uibutton(btnRow, 'Text', 'Analyse', 'FontWeight', 'bold', 'Enable', 'off', ...
-    'ButtonPushedFcn', @(~, ~) onAnalyse());
-uibutton(btnRow, 'Text', 'Settings...', 'Tooltip', 'Channel mapping and analysis settings', ...
-    'ButtonPushedFcn', @(~, ~) showSettings());
-popBtn = uibutton(btnRow, 'Text', 'Pop out plot', 'Enable', 'off', 'Tooltip', ...
-    'Open the plot on the current tab in its own resizable figure window', 'ButtonPushedFcn', @(~, ~) onPopOut());
-exportBtn = uibutton(btnRow, 'Text', 'Export...', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onExport());
-statusLbl = uilabel(left, 'Text', 'Pick an MF4 file to start.', 'FontColor', [0.3 0.3 0.3], 'WordWrap', 'on');
+statusLbl = uilabel(left, 'Text', '', 'WordWrap', 'on');
 
 % ---- Settings window: channel mapping + analysis settings ---------------
 % Built once and hidden; closing it only hides it, so its tables keep
@@ -238,12 +246,13 @@ uilabel(sg, 'Text', 'Changes take effect when you press Analyse.', 'FontColor', 
 % "+" tab (see VIEWS below) and closed by right-clicking them.
 % MATLAB's own tab headers can't hold a close button, so tabBar (buttons, see
 % drawTabBar) covers them: it shares the top row with the tab group.
-right = uigridlayout(main, [2 1]);  right.Layout.Column = 3;
+right = uigridlayout(main, [2 1]);  right.Layout.Row = 2;  right.Layout.Column = 3;
 right.RowHeight = {30, '1x'};  right.RowSpacing = 0;  right.Padding = [0 0 0 0];
 tabs = uitabgroup(right, 'AutoResizeChildren', 'off');  tabs.Layout.Row = [1 2];
-tabBar = uigridlayout(right, [1 1], 'Scrollable', 'on');  tabBar.Layout.Row = 1;
+tabBar = uigridlayout(right, [2 1], 'Scrollable', 'on');  tabBar.Layout.Row = 1;
+tabBar.RowHeight = {3, '1x'};  tabBar.RowSpacing = 0;            % a coloured line, then the names
 tabBar.Padding = [0 2 0 0];  tabBar.ColumnSpacing = 0;
-bar = struct('tabs', [], 'btn', gobjects(0), 'x', gobjects(0), 'on', []);
+bar = struct('tabs', [], 'btn', gobjects(0), 'x', gobjects(0), 'line', gobjects(0), 'on', []);
 % "+" comes first, so a tab it opens is simply added at the end. Don't
 % reorder tabs (tabs.Children = ..., or taking one out and putting it back
 % to move it): with a tab just created, MATLAB (R2026b) can hang.
@@ -314,7 +323,7 @@ delBtn = uibutton(edBar, 'Text', 'Delete', 'ButtonPushedFcn', @(~, ~) onDeleteRu
     'Tooltip', 'Delete the selected runs (their time counts as parked)');
 keepChk = uicheckbox(edBar, 'Text', 'Keep original', 'Value', true, 'Tooltip', ...
     ['Split: keep the original run as a group in the tree (select the group to see it whole). ', ...
-    'Off: the pieces replace it.']);
+    'Off: the pieces replace it. Greyed out if the run is already part of a group: its pieces stay in that group.']);
 uilabel(edBar, 'Text', '|', 'HorizontalAlignment', 'center', 'FontColor', [0.6 0.6 0.6]);
 undoBtn = uibutton(edBar, 'Text', 'Undo', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onUndo(), ...
     'Tooltip', 'Undo the last edit to the runs, names, lap line or hand lap times (Ctrl+Z)');
@@ -361,7 +370,7 @@ splitRow.ColumnWidth = {170, 190, 45, 20, 70, 70, 14, '1x'};
 splitTitle = uilabel(splitRow, 'Text', '', 'FontWeight', 'bold');
 splitHow = uidropdown(splitRow, 'Items', {'At points I click', 'At stops longer than'}, ...
     'ItemsData', {'click', 'stops'}, 'ValueChangedFcn', @(~, ~) onSplitHow());
-splitGap = uieditfield(splitRow, 'numeric', 'Value', 20, 'Limits', [1 3600], 'ValueChangedFcn', @(~, ~) onSplitHow());
+splitGap = uieditfield(splitRow, 'numeric', 'Enable', 'off', 'Value', 20, 'Limits', [1 3600], 'ValueChangedFcn', @(~, ~) onSplitHow());
 uilabel(splitRow, 'Text', 's');
 uibutton(splitRow, 'Text', 'Apply', 'FontWeight', 'bold', 'ButtonPushedFcn', @(~, ~) applyTool());
 uibutton(splitRow, 'Text', 'Cancel', 'ButtonPushedFcn', @(~, ~) endTool(''));
@@ -403,7 +412,9 @@ othersChk = uicheckbox(mapBar, 'Text', 'Other runs', 'Value', true, 'ValueChange
     'Tooltip', 'Show the rest of the driving in grey behind the selected runs');
 lapChk = uicheckbox(mapBar, 'Text', 'One lap at a time', 'Value', true, 'ValueChangedFcn', @(~, ~) onLapChk(), ...
     'Tooltip', ['Speed view: the map shows only the lap under the pointer (white band on the timeline). ', ...
-    'Untick to see the selected runs whole. The lap bars view always shows one lap at a time.']);
+    'Untick to see the selected runs whole (or, while splitting, the new runs in colour). ', ...
+    'Greyed out: the lap bars always show one lap at a time; Crop and Add run show the end you move; ', ...
+    'otherwise, select a run with laps.']);
 axMap = uiaxes(mapCell);  axMap.Layout.Row = 2;  axMap.Layout.Column = 1;
 addlistener(axMap, 'SizeChanged', @(~, ~) mapResized());      % keep the map filling its space
 mapZoomer = uislider(mapCell, 'Orientation', 'vertical', 'Limits', [-3 5], 'Value', 0, 'MajorTicks', [], 'MinorTicks', [], ...
@@ -567,13 +578,16 @@ fig.WindowScrollWheelFcn  = @onScroll;
 fig.WindowKeyPressFcn     = @onKey;
 fig.CloseRequestFcn       = @(~, ~) onClose();
 tabs.SelectionChangedFcn  = @(~, ~) onTabChanged();
-tabs.SizeChangedFcn       = @(~, ~) fitTabBar();
+tabs.SizeChangedFcn       = @(~, ~) onTabsResized();
 setHint();
 for iView = 1:size(VIEWS, 1), VIEWS{iView, 2}.Parent = []; end     % all closed, then reopen the last-used tabs
 restoreTabs(tabsFromJson(getpref('IMUAnalyser', 'tabs', '{}')));
 showTab(tabRuns);
 
 % ---- start ----------------------------------------------------------------
+% The start screen covers everything under the top bar until a log is open
+startScreen = [];
+showStart();
 % lets IMUAnalyserTest read the analysis out of the window
 setappdata(fig, 'getAnalysis', @getAnalysis);
 if nargin >= 1 && ~isempty(mf4File)
@@ -615,6 +629,47 @@ end
         loadFile(fullfile(p, f));
     end
 
+    function showStart()
+        % Start screen: an Open button and the last five logs or sessions
+        % that are still where they were. resetForNewFile takes it away.
+        recent = recentFiles();
+        recent = recent(cellfun(@isfile, recent));
+        recent = recent(1:min(5, end));
+        n = numel(recent);
+        startScreen = uigridlayout(main, [n + 5, 4]);
+        startScreen.Layout.Row = 2;  startScreen.Layout.Column = [1 3];
+        startScreen.RowHeight = [{'1x', 34, 34, 40}, repmat({30}, 1, n), {'2x'}];
+        startScreen.ColumnWidth = {'1x', 440, 260, '1x'};
+        lb = uilabel(startScreen, 'Text', 'Open a log to start', 'FontSize', 20, 'FontWeight', 'bold');
+        lb.Layout.Row = 2;  lb.Layout.Column = [2 3];
+        b = uibutton(startScreen, 'Text', 'Open a log or session...', 'Icon', icon('open'), 'ButtonPushedFcn', @(~, ~) onBrowse());
+        b.Layout.Row = 3;  b.Layout.Column = 2;
+        if n == 0, return; end
+        lb = uilabel(startScreen, 'Text', 'Recent', 'FontWeight', 'bold', 'VerticalAlignment', 'bottom');
+        lb.Layout.Row = 4;  lb.Layout.Column = 2;
+        for q = 1:n
+            f = recent{q};
+            [folder, name, ext] = fileparts(f);
+            [~, folder] = fileparts(folder);
+            b = uibutton(startScreen, 'Text', [name ext], 'HorizontalAlignment', 'left', 'Tooltip', f, ...
+                'ButtonPushedFcn', @(~, ~) loadFile(f));
+            b.Layout.Row = 4 + q;  b.Layout.Column = 2;
+            lb = uilabel(startScreen, 'Text', folder, 'FontColor', [0.5 0.5 0.5], 'Tooltip', f);
+            lb.Layout.Row = 4 + q;  lb.Layout.Column = 3;
+        end
+    end
+
+    function list = recentFiles(f)
+        % Logs and sessions opened or saved lately, newest first; with f, put it on top
+        list = getpref('IMUAnalyser', 'recent', {});
+        if nargin > 0
+            f = fullPath(f);
+            list = [{f}, list(~strcmpi(cellfun(@fullPath, list, 'UniformOutput', false), f))];
+            list = list(1:min(10, end));
+            setpref('IMUAnalyser', 'recent', list);
+        end
+    end
+
     function A = getAnalysis()
         % The current analysis, for IMUAnalyserTest
         A = struct('res', S.res, 'prep', S.prep, 'P', S.P);
@@ -623,6 +678,7 @@ end
     function loadFile(f)
         % Open the file, find the channel groups, and analyse straight away
         % if every required channel was found. A .imusession opens as saved.
+        f = fullPath(f);
         [~, ~, ext] = fileparts(f);
         if strcmpi(ext, '.imusession')
             openSession(f);
@@ -630,27 +686,38 @@ end
         end
         dlg = uiprogressdlg(fig, 'Title', 'Opening file', 'Message', 'Reading channel groups...', 'Indeterminate', 'on');
         cleanup = onCleanup(@() close(dlg));
-        try
-            S.ds = mdfDatastore(f);
-        catch err
-            delete(cleanup);
-            uialert(fig, sprintf('Could not open the file with mdfDatastore:\n%s', err.message), 'Open failed');
-            return;
+        % Which group holds which channel depends only on the file, so it is
+        % cached (reading a preview of every group takes a while). With that
+        % known, the MF4 itself is only opened when it is read (openLog).
+        mc = prepCacheLoad(struct('file', f, 'what', 'channel groups'));
+        known = isstruct(mc) && isfield(mc, 'M') && size(mc.M, 1) == size(ROLES, 1);
+        ds = [];
+        if ~known
+            try
+                ds = mdfDatastore(f);
+            catch err
+                delete(cleanup);
+                uialert(fig, sprintf('Could not open the file with mdfDatastore:\n%s', err.message), 'Open failed');
+                return;
+            end
         end
+        S.ds = ds;
         S.file = f;
+        if ~isempty(S.session) && ~isempty(S.ownSettings)      % a session's settings end with it
+            [setTable.Data, speedDrop.Value, attDrop.Value] = S.ownSettings{:};
+        end
+        S.ownSettings = {};
+        S.oldData = false;
         S.session = '';
         S.cache = containers.Map();
         S.res = [];
         S.prep = [];
-        [S.seg, S.splitNote, savedTabs] = loadSplits(f);
+        [S.seg, S.splitNote, savedTabs, S.badSplits] = loadSplits(f);
         resetForNewFile();
         restoreTabs(savedTabs);
-        fileEdit.Value = f;
+        showFile(f);
         dlg.Message = 'Finding IMU, GNSS and inverter groups by CAN ID...';
-        % which group holds which channel depends only on the file, so it is
-        % cached too (reading a preview of every group takes a while)
-        mc = prepCacheLoad(struct('file', f, 'what', 'channel groups'));
-        if isstruct(mc) && isfield(mc, 'M') && size(mc.M, 1) == size(ROLES, 1)
+        if known
             mapTable.Data = mc.M;
             S.groupList = mc.groupList;
         else
@@ -671,17 +738,24 @@ end
         else
             onAnalyse();
         end
+        if S.badSplits
+            uialert(fig, sprintf(['The saved runs for this log could not be read:\n%s\n\nThe log is shown with one run per logged ', ...
+                'stretch instead. Your file has not been changed. If you press Save, it is kept under another name first.'], ...
+                splitsFile(f)), 'Saved runs not read', 'Icon', 'warning');
+        end
     end
 
     function resetForNewFile()
-        if ~isempty(tool.kind)
-            endTool('');
-        end
+        delete(startScreen);
+        startScreen = [];
         S.sel = zeros(1, 0);
+        if ~isempty(tool.kind)
+            endTool('', false);
+        end
+        stopLineDraw();
         S.selGroup = '';
         S.view = [];
         tlState.xl = [];
-        lineDraw.step = 0;
         mapState.view = [];
         S.handKey = zeros(1, 0);
         S.handVal = zeros(1, 0);
@@ -732,26 +806,16 @@ end
 
     function onAnalyse()
         % Read every channel in the mapping table, run imuAnalyse, redraw.
-        if isempty(S.ds) && ~isempty(S.file)
+        if isempty(S.file), return; end
+        if isempty(S.ds) && ~isempty(S.session)
             % a session: open the MF4 it came from (only needed to re-analyse)
-            if ~isfile(S.file)
-                uialert(fig, sprintf(['This session''s MF4 is not at\n%s\n\nThe session can be viewed and edited, ', ...
-                    'but not re-analysed with new settings.'], S.file), 'MF4 not found', 'Icon', 'warning');
-                return;
-            end
-            try
-                S.ds = mdfDatastore(S.file);
-            catch err
-                uialert(fig, sprintf('Could not open %s:\n%s', S.file, err.message), 'Open failed');
-                return;
-            end
+            if ~openLog(), return; end
             new = strcmp(mapTable.Data(:, 5), '-');         % channels the app didn't read when the session was saved
             if any(new)
                 [M, S.groupList] = detectGroups(S.ds, ROLES);
                 mapTable.Data(new, :) = M(new, :);
             end
         end
-        if isempty(S.ds), return; end
         P = getSettings();
         bad = settingsProblems(P);
         if ~isempty(bad)
@@ -769,6 +833,7 @@ end
         oldP = S.P;
         oldPrep = S.prep;
         S.P = P;
+        failed = {};                                    % optional channels that could not be read
         % The slow half (reading channels, levelling, roll/pitch filter) gives
         % the same answer for the same log, mapping and settings: use the
         % local cache if it has it (see prepCacheLoad).
@@ -784,8 +849,10 @@ end
                 S.prep = oldPrep;
                 return;
             end
-            dlg.Message = 'Saving to the cache...';
-            prepCacheSave(cacheKey, S.prep);
+            if isempty(failed)                              % else try them again next time
+                dlg.Message = 'Saving to the cache...';
+                prepCacheSave(cacheKey, S.prep);
+            end
         end
         useSavedHandTimes();
         if ~isempty(tool.kind)
@@ -798,6 +865,7 @@ end
             S.prep = oldPrep;
             return;
         end
+        S.oldData = false;
         fileLoaded();
         % new settings go into the session
         if reanalysis && ~isempty(S.session)
@@ -808,6 +876,10 @@ end
         function ok = readAndPrepare()
         % Read every channel in the mapping table, then imuPrepare -> S.prep
         ok = false;
+        if ~openLog()
+            delete(cleanup);
+            return;
+        end
         sig = struct();
         for k = 1:size(ROLES, 1)
             roleName = ROLES{k, 1};
@@ -837,6 +909,7 @@ end
                     return;
                 end
                 sig.(ROLE_FIELDS{k}) = [];
+                failed{end + 1} = sprintf('Could not read %s, so it is left out: %s', roleName, err.message); %#ok<AGROW>
             end
         end
         mapTable.Data = M;
@@ -845,12 +918,30 @@ end
         dlg.Value = 0.8;
         try
             S.prep = imuPrepare(sig, S.P);
+            S.prep.log = [S.prep.log(:); failed(:)];
         catch err
             delete(cleanup);
             uialert(fig, sprintf('Analysis failed:\n%s', err.message), 'Analysis failed');
             return;
         end
         ok = true;
+        end
+    end
+
+    function ok = openLog()
+        % Open the MF4 (S.ds) if it isn't yet; says so and returns false if it can't be
+        ok = ~isempty(S.ds);
+        if ok, return; end
+        if ~isfile(S.file)
+            uialert(fig, sprintf(['The MF4 is not at\n%s\n\nWhat is open can be viewed and edited, ', ...
+                'but not re-analysed with new settings.'], S.file), 'MF4 not found', 'Icon', 'warning');
+            return;
+        end
+        try
+            S.ds = mdfDatastore(S.file);
+            ok = true;
+        catch err
+            uialert(fig, sprintf('Could not open %s:\n%s', S.file, err.message), 'Open failed');
         end
     end
 
@@ -873,6 +964,16 @@ end
         S.seg.hand = zeros(0, 2);
     end
 
+    function sel = runsIn(selT)
+        % The runs (numbers) overlapping the time ranges selT
+        sel = zeros(1, 0);
+        R = S.seg.runs;
+        for q = 1:size(selT, 1)
+            sel = [sel, find(R(:, 1) < selT(q, 2) - 0.05 & R(:, 2) > selT(q, 1) + 0.05)']; %#ok<AGROW>
+        end
+        sel = unique(sel);
+    end
+
     function ok = runSegment(selT)
         % The fast half of the analysis: cut runs, laps and corners for the
         % current S.seg, then redraw everything. Called after every edit.
@@ -891,12 +992,14 @@ end
             return;
         end
         ok = true;
+        S.dropNote = '';
         if ~isempty(S.splitNote)
             res.log{end + 1} = S.splitNote;
         end
         if seg.manual && numel(res.runName) < size(seg.runs, 1)
-            edMsg.Text = sprintf(['%d run(s) dropped: no logged data in that stretch (logger off - grey on the timeline), ', ...
+            S.dropNote = sprintf([' %d run(s) dropped: no logged data in that stretch (logger off - grey on the timeline), ', ...
                 'or less than 1 s long.'], size(seg.runs, 1) - numel(res.runName));
+            edMsg.Text = strtrim(S.dropNote);
         end
         % default names follow the run order ("Run 3" stays the 3rd run)
         for r = 1:numel(res.runName)
@@ -923,14 +1026,7 @@ end
             S.seg.group = repmat({''}, n, 1);
         end
         % selection: the runs overlapping selT, or the whole of a split group
-        S.sel = zeros(1, 0);
-        if ~isempty(selT)
-            R = S.seg.runs;
-            for q = 1:size(selT, 1)
-                S.sel = [S.sel, find(R(:, 1) < selT(q, 2) - 0.05 & R(:, 2) > selT(q, 1) + 0.05)'];
-            end
-            S.sel = unique(S.sel);
-        end
+        S.sel = runsIn(selT);
         if ~isempty(S.selGroup)
             members = find(strcmp(S.seg.group, S.selGroup))';
             if isempty(members)
@@ -950,6 +1046,13 @@ end
         end
         statusLbl.Text = sprintf('%d runs (%s), %d laps (%d valid), %d corner passes.', numel(res.runName), how, ...
             size(res.laps, 1), nnz(res.lapValid), size(res.corners, 1));
+    end
+
+    function showFile(f)
+        % Name of the open log or session, at the right of the top bar and in the recent files
+        [~, name, ext] = fileparts(f);
+        set(fileLbl, 'Text', [name ext], 'Tooltip', f);
+        recentFiles(f);
     end
 
     % ---- 3.2 Settings window ------------------------------------------------
@@ -1092,7 +1195,7 @@ end
             end
             if writeSession(out)
                 S.session = out;
-                fileEdit.Value = out;
+                showFile(out);
                 setDirty(false);
                 edMsg.Text = sprintf('Session saved: %s', fn);
             end
@@ -1115,7 +1218,7 @@ end
         if ~isempty(S.handKey)
             seg.hand = [S.prep.t(S.handKey(:)), S.handVal(:)];
         end
-        session = struct('format', 'IMUAnalyser session', 'version', 1, 'saved', char(datetime('now')), ...
+        session = struct('format', 'IMUAnalyser session', 'version', 2 - S.oldData, 'saved', char(datetime('now')), ...
             'mf4', S.file, 'prep', S.prep, 'seg', seg, 'P', S.P, 'settingsTable', {setTable.Data}, ...
             'speedSource', speedDrop.Value, 'attitude', attDrop.Value, 'mapping', {mapTable.Data}, ...
             'groupList', {S.groupList}, 'splitNote', S.splitNote, 'selT', selIntervals(), 'selGroup', S.selGroup, ...
@@ -1141,7 +1244,12 @@ end
             uialert(fig, sprintf('Could not open %s:\n%s', f, err.message), 'Open failed');
             return;
         end
+        if isempty(S.session)                        % to go back to when an MF4 is opened next
+            S.ownSettings = {setTable.Data, speedDrop.Value, attDrop.Value};
+        end
         S.file = X.mf4;
+        S.badSplits = false;
+        S.oldData = X.version < 2;
         S.session = f;
         S.ds = [];
         S.cache = containers.Map();
@@ -1178,7 +1286,7 @@ end
         elseif isfield(X, 'plotTabs')
             restoreTabs(X.plotTabs);
         end
-        fileEdit.Value = f;
+        showFile(f);
         useSavedHandTimes();
         if ~runSegment(X.selT), return; end
         selectTreeNodes();
@@ -1191,11 +1299,26 @@ end
         if ~isfile(S.file)
             statusLbl.Text = [statusLbl.Text ' (MF4 not found: can''t re-analyse)'];
         end
+        if S.oldData
+            delete(cleanup);
+            uialert(fig, ['This session was saved by an older version, which filled in missing readings (gaps in wheel speed, ', ...
+                'GNSS speed and gyro). Those values are still in it. Press Analyse to read the MF4 again and leave the gaps ', ...
+                'empty, then Save.'], 'Older session: press Analyse', 'Icon', 'warning');
+        end
     end
 
     function ok = saveSplitsTo(fname, rr)
         % <log>.splits.json for runs rr (rows of S.seg.runs): see writeSplitsFile
         ok = false;
+        if S.badSplits && isfile(fname) && sameFile(fname, splitsFile(S.file))
+            % it could not be read when the log was opened: keep it
+            [moved, why] = copyfile(fname, [fname '.unreadable-' char(datetime('now', 'Format', 'yyyyMMdd-HHmmss'))]);
+            if ~moved
+                uialert(fig, sprintf('Not saved: the file that could not be read could not be kept first.\n%s', why), 'Save failed');
+                return;
+            end
+            S.badSplits = false;
+        end
         try
             writeSplitsFile(fname, S.seg, rr, S.res, S.prep.t, S.handKey, S.handVal, openTabs());
             ok = true;
@@ -1217,7 +1340,7 @@ end
             end
             S.ds = mdfDatastore(S.file);
         end
-        if strcmpi(out, S.file)
+        if strcmpi(out, S.file) || sameFile(out, S.file)
             uialert(fig, 'Pick a new file name - the cropped copy can''t replace the log it is made from.', 'Same file');
             return;
         end
@@ -1318,14 +1441,10 @@ end
             S.cValid = cornerLapValid(V);
             onCornerRunPicked();
         elseif tb == tabGG
-            prevGG = ggRun.Value;
+            prevGG = sameRun(ggRun, V);
             ggRun.Items = [{'Compare selected runs', 'All selected runs combined'}, V.runName(:)'];
             ggRun.ItemsData = num2cell([0 -1 1:numel(V.runName)]);
-            if isnumeric(prevGG) && prevGG <= numel(V.runName)
-                ggRun.Value = prevGG;
-            else
-                ggRun.Value = 0;
-            end
+            ggRun.Value = prevGG;
             drawGG();
         elseif tb == tabTrack
             % every run can be drawn (whole run); laps are an option within it
@@ -1344,12 +1463,10 @@ end
                 lapDrop.ItemsData = {0};
                 drawTrack();
             else
-                prev = runDrop.Value;
+                prev = max(sameRun(runDrop, V), 1);
                 runDrop.Items = V.runName(:)';
                 runDrop.ItemsData = num2cell(1:n);
-                if isnumeric(prev) && prev >= 1 && prev <= n
-                    runDrop.Value = prev;
-                end
+                runDrop.Value = prev;
                 onRunPicked();
             end
         else
@@ -1375,6 +1492,24 @@ end
                 drawTab(tb);
             end
         end
+    end
+
+    function q = sameRun(drop, V)
+        % Where the run chosen in a Run dropdown is among the runs of V (S.view has
+        % only the selected ones, so its place changes): the one that overlaps it
+        % most. 0 (= all runs) if it isn't there; -1 (all combined) stays -1.
+        % drop.UserData = the log and run times that the dropdown lists now.
+        q = 0;
+        old = drop.UserData;
+        v = drop.Value;
+        T = [reshape(V.t(V.runStart), [], 1), reshape(V.t(V.runEnd), [], 1)];
+        if isequal(v, -1)
+            q = -1;
+        elseif isnumeric(v) && v > 0 && ~isempty(T) && ~isempty(old) && strcmp(old.file, S.file) && v <= size(old.T, 1)
+            [both, m] = max(min(T(:, 2), old.T(v, 2)) - max(T(:, 1), old.T(v, 1)));
+            q = m * (both > 0);
+        end
+        drop.UserData = struct('file', S.file, 'T', T);
     end
 
     % ---- 3.5 Track map tab --------------------------------------------------
@@ -1569,6 +1704,9 @@ end
         % On Overview & runs the highlight, zoom and name appear first and the
         % map follows; on another tab the map (hidden) waits until it is seen.
         if isempty(S.res), return; end
+        if lineDraw.step > 0                            % it was for the runs selected before
+            onLineButton();
+        end
         S.view = makeView();
         S.stale = allViews();
         mapState.stale = true;
@@ -1671,11 +1809,15 @@ end
             what = sprintf('%d runs', numel(r));
         end
         dur = sum(res.t(res.runEnd(r)) - res.t(res.runStart(r)));
-        km = 0;
-        for q = r
-            km = km + kmIn(res.t([res.runStart(q), res.runEnd(q)]));
+        km = arrayfun(@(q) kmIn(res.t([res.runStart(q), res.runEnd(q)])), r);
+        far = sprintf('%.2f km', sum(km, 'omitnan'));
+        gone = nnz(isnan(km));                          % speed missing in part of the run: not guessed
+        if gone > 0 && gone == numel(km)
+            far = 'distance unknown (speed missing)';
+        elseif gone > 0
+            far = sprintf('%s without %d run(s) where speed is missing', far, gone);
         end
-        txt = sprintf('%s: %s, %.2f km, %d laps (%d valid)', what, durStr(dur), km, size(V.laps, 1), nnz(V.lapValid));
+        txt = sprintf('%s: %s, %s, %d laps (%d valid)', what, durStr(dur), far, size(V.laps, 1), nnz(V.lapValid));
         good = find(V.lapValid);
         if ~isempty(good)
             [bt, k] = min(V.laps(good, LAP.time));
@@ -1691,9 +1833,8 @@ end
         ii = find(res.t >= rng(1) & res.t <= rng(2));
         km = 0;
         if numel(ii) > 1
-            vv = res.v(ii);
-            vv(~isfinite(vv)) = 0;
-            km = trapz(res.t(ii), vv) / 1000;
+            d = distanceAlong(res, ii);          % NaN if speed is missing there
+            km = d(end) / 1000;
         end
     end
 
@@ -1952,8 +2093,9 @@ end
         S.selGroup = s.selGroup;
         if sameRuns
             % only hand lap times: nothing to re-cut
-            S.stale = allViews();
-            onTabChanged();
+            S.sel = runsIn(s.selT);
+            selectTreeNodes();
+            applySelection(false);
         elseif ~runSegment(s.selT)
             drawEditor();
         end
@@ -2146,6 +2288,7 @@ end
     end
 
     function onSplitHow()
+        splitGap.Enable = strcmp(splitHow.Value, 'stops');
         if strcmp(tool.kind, 'split')
             refreshTool();
         end
@@ -2235,7 +2378,11 @@ end
                     cropInfo.Text = sprintf('Laps %d to %d (%d valid), %s', min(nums), max(nums), numel(t0), durStr(diff(tool.rng)));
                 end
             else
-                cropInfo.Text = sprintf('%s long, %.2f km driven', durStr(diff(tool.rng)), kmIn(tool.rng));
+                far = sprintf('%.2f km driven', kmIn(tool.rng));
+                if startsWith(far, 'NaN')
+                    far = 'distance unknown (speed missing)';
+                end
+                cropInfo.Text = sprintf('%s long, %s', durStr(diff(tool.rng)), far);
             end
         else
             P = toolPieces();
@@ -2265,6 +2412,9 @@ end
                     t = 'Click to add a split point, drag to move one, right-click to remove one. Then Apply  ·  Esc cancels';
                 else
                     t = 'The new runs are the moving stretches between stops longer than the time given. Apply to split  ·  Esc cancels';
+                end
+                if lapsOnMap()
+                    t = [t '  ·  point at a lap to see it on the map'];
                 end
             otherwise
                 t = ['Select runs in the tree or click them on the timeline (Shift-click for several)  ·  scroll to zoom  ·  ', ...
@@ -2350,7 +2500,7 @@ end
                 S.seg.runs(r, :) = rng;
                 endTool('', false);
                 commitEdit(true, rng);
-                edMsg.Text = ['Run cropped.' note];
+                edMsg.Text = ['Run cropped.' note S.dropNote];
             case 'add'
                 rng = sort(tool.rng);
                 tMid = mean(rng);                       % keep clear of the neighbouring runs
@@ -2412,7 +2562,7 @@ end
                 end
                 endTool('', false);
                 commitEdit(true, R(r, :));
-                edMsg.Text = sprintf('%s split into %d runs.', nm, n);
+                edMsg.Text = [sprintf('%s split into %d runs.', nm, n) S.dropNote];
         end
     end
 
@@ -2423,9 +2573,7 @@ end
         % each run has its own (S.seg.runLine)
         if isempty(S.res) || ~isempty(tool.kind), return; end
         if lineDraw.step > 0
-            lineDraw.step = 0;
-            delete(lineDraw.marks(isgraphics(lineDraw.marks)));
-            lineDraw.marks = [];
+            stopLineDraw();
             edMsg.Text = 'Lap line cancelled.';
         else
             lineDraw.step = 1;
@@ -2433,6 +2581,12 @@ end
             edMsg.Text = sprintf('Lap line for %s: click the first end on the map (either side of the track).', lineRunsText());
         end
         setEditorButtons();
+    end
+
+    function stopLineDraw()
+        lineDraw.step = 0;
+        delete(lineDraw.marks(isgraphics(lineDraw.marks)));
+        lineDraw.marks = [];
     end
 
     function placeLinePoint(x, y)
@@ -2444,9 +2598,7 @@ end
             return;
         end
         L = [lineDraw.pt; x y];
-        lineDraw.step = 0;
-        delete(lineDraw.marks(isgraphics(lineDraw.marks)));
-        lineDraw.marks = [];
+        stopLineDraw();
         if norm(diff(L)) < 1
             edMsg.Text = 'The two ends were less than 1 m apart - press Draw lap line to try again.';
             setEditorButtons();
@@ -2513,8 +2665,7 @@ end
             set(tlSpeed, 'Items', names(1:n), 'ItemsData', vals(1:n));
         end
         redrawTimeline();
-        delete(lineDraw.marks(isgraphics(lineDraw.marks)));
-        lineDraw.marks = [];
+        stopLineDraw();                                 % the runs it was for have changed
         drawToolMap();
         showSelected();
         setHint();
@@ -2527,6 +2678,7 @@ end
         redrawTimeline();
         drawToolMap();
         setHint();
+        setEditorButtons();
     end
 
     function redrawTimeline()
@@ -2540,7 +2692,6 @@ end
             tlState.h = plotRunTimeline(axTl, S.res, S.sel, strrep(tlSpeed.Value, 'laps', 'gnss'), speedNote());
         end
         markTimelineLap(tlState.h, S.res, lapShown());
-        lapChk.Enable = ~tlState.bars;                  % the bars always show one lap at a time
         zoomTimeline(tlState.xl);
         tool.ov = gobjects(0);
         drawToolOverlay();
@@ -2555,9 +2706,14 @@ end
     function tf = lapsOnMap()
         % Does the map show one lap at a time, the one pointed at on the
         % timeline? Always on the lap bars; on the speed view when "One lap
-        % at a time" is ticked and no run tool is open (Crop and Add run
-        % show their ends on the map instead)
-        tf = tlState.bars || (lapChk.Value && isempty(tool.kind) && selHasLaps());
+        % at a time" is ticked, unless Crop or Add run is open (they show
+        % their ends on the map instead)
+        tf = tlState.bars || (lapChk.Value && ~twoEndTool() && selHasLaps());
+    end
+
+    function tf = twoEndTool()
+        % Is Crop or Add run open? On the speed view they show the end being moved on the map
+        tf = any(strcmp(tool.kind, {'crop', 'add'}));
     end
 
     function note = speedNote()
@@ -2571,7 +2727,7 @@ end
     end
 
     function tf = selHasLaps()
-        tf = ~isempty(S.sel) && any(ismember(S.res.laps(:, LAP.run), S.sel));
+        tf = ~isempty(S.res) && ~isempty(S.sel) && any(ismember(S.res.laps(:, LAP.run), S.sel));
     end
 
     function setEditorButtons()
@@ -2593,6 +2749,12 @@ end
         if ~hasPos
             lineBtn.Tooltip = 'Needs GNSS position (latitude/longitude, CAN ID 0xD1) in the log';
         end
+        % options that would do nothing now are greyed out: the lap bars always show
+        % one lap at a time, a run without laps never does, and the grey runs always
+        % show when nothing is selected or Crop / Add run shows one end
+        lapChk.Enable = hasPos && ~tlState.bars && ~twoEndTool() && selHasLaps();
+        othersChk.Enable = hasPos && (lapsOnMap() || ~(twoEndTool() || (isempty(S.sel) && isempty(tool.kind))));
+        keepChk.Enable = has && ~(isscalar(S.sel) && ~isempty(S.seg.group{S.sel}));       % parts of a group stay in it
         undoBtn.Enable = has && ~isempty(editHist.undo);
         redoBtn.Enable = has && ~isempty(editHist.redo);
         undoBtn.Tooltip = 'Undo the last edit to the runs, names, lap line or hand lap times (Ctrl+Z)';
@@ -2746,7 +2908,7 @@ end
         % is, so it always shows
         if isempty(mapState.h) || isempty(mapState.h.grey) || ~isvalid(mapState.h.grey), return; end
         nothing = isempty(S.sel) && isempty(tool.kind);
-        oneEnd = any(strcmp(tool.kind, {'crop', 'add'}));        % 20 s on its own would have no track round it
+        oneEnd = twoEndTool();                                   % 20 s on its own would have no track round it
         oneLap = lapsOnMap();
         mapState.h.grey.Visible = ~oneLap && (othersChk.Value || nothing || oneEnd);
         mapState.h.same.Visible = oneLap && othersChk.Value;
@@ -2763,6 +2925,7 @@ end
         if isempty(S.res), return; end
         drawToolMap();
         setHint();
+        setEditorButtons();
     end
 
     function showOnMap(tt)
@@ -3181,14 +3344,12 @@ end
         % the run), keeping the current choices where possible.
         res = S.view;
         if isempty(res), return; end
-        prevRun = cfRun.Value;
+        prevRun = sameRun(cfRun, res);
         prevCorner = cfCorner.Value;
         n = numel(res.runName);
         cfRun.Items = [{'All runs'}, res.runName(:)'];
         cfRun.ItemsData = num2cell(0:n);
-        if isnumeric(prevRun) && prevRun <= n
-            cfRun.Value = prevRun;
-        end
+        cfRun.Value = prevRun;
         r = cfRun.Value;
         if r == 0
             turnNos = res.corners(:, CRN.turn);
@@ -3234,7 +3395,10 @@ end
         C = S.view.corners;
         if strcmp(cfView.Value, 'sum')
             cornTable.Data = cornersTable(S.view, C(keep & C(:, CRN.turn) > 0, :));
-            cfCount.Text = sprintf('%d passes', nnz(keep));
+            cfCount.Text = sprintf('%d passes', nnz(keep & C(:, CRN.turn) > 0));
+            if any(keep & C(:, CRN.turn) == 0)
+                cfCount.Text = sprintf('%s (%d unnamed left out)', cfCount.Text, nnz(keep & C(:, CRN.turn) == 0));
+            end
         else
             cornTable.Data = passesTable(S.view, keep, S.cValid);
             cfCount.Text = sprintf('%d of %d passes', nnz(keep), numel(keep));
@@ -3334,8 +3498,14 @@ end
             'Tooltip', ['The run this plot shows. It stays the same whatever is selected in the session tree, ', ...
             'unless you pick "Follow the session tree".']);
         uilabel(c, 'Text', 'Lap:');
-        h.lap = uidropdown(c, 'Items', {'Whole run'}, 'ItemsData', {0}, 'ValueChangedFcn', @(~, ~) onPlotLap(tb), ...
+        g4 = uigridlayout(c, [1 3]);
+        g4.Padding = [0 0 0 0];
+        g4.ColumnSpacing = 4;
+        g4.ColumnWidth = {'1x', 24, 24};
+        h.lap = uidropdown(g4, 'Items', {'Whole run'}, 'ItemsData', {0}, 'ValueChangedFcn', @(~, ~) onPlotLap(tb), ...
             'Tooltip', 'Show the whole run, all its laps on top of each other, or only one lap (with laps, time and distance count from the start of the lap)');
+        h.prev = uibutton(g4, 'Text', char(9664), 'ButtonPushedFcn', @(~, ~) onStepLap(tb, -1), 'Tooltip', 'Previous lap (keeps the zoom)');
+        h.next = uibutton(g4, 'Text', char(9654), 'ButtonPushedFcn', @(~, ~) onStepLap(tb, 1), 'Tooltip', 'Next lap (keeps the zoom)');
         uilabel(c, 'Text', 'X axis:');
         h.x = uidropdown(c, 'ValueChangedFcn', edited, 'Tooltip', 'Time and distance count from the start of the run, or of the lap if Lap shows laps');
         uilabel(c, 'Text', 'Start:');
@@ -3472,7 +3642,11 @@ end
             end
         end
         on = ismember(yk, cfg.y);
-        h.y.CheckedNodes = nodes(on);
+        if any(on)
+            h.y.CheckedNodes = nodes(on);
+        else
+            h.y.CheckedNodes = [];
+        end
         if fresh                                               % open the groups in use; later the user's own choice stays
             for nd = nodes(on)
                 if nd.Parent ~= h.y
@@ -3501,13 +3675,16 @@ end
         % out where they mean nothing
         h = plotTabs(k).h;
         cfg = plotTabs(k).cfg;
-        whole = strcmp(cfg.lap, 'all');                        % laps have their own start
+        whole = isequal(h.lap.Value, 0);                       % 0 = whole run (see fillPlotTab): laps have their own start (a lap that is gone shows the whole run)
         h.start.Enable = whole;
         h.start.Value = 'speed';
         if ischar(cfg.start)
             h.start.Value = cfg.start;
         end
         h.startV.Enable = whole && isnumeric(cfg.start);
+        h.layout.Enable = numUnits(cfg.y) == 2;                % one unit: one plot; three or more: a panel each
+        h.prev.Enable = lapBeside(k, -1) > 0;
+        h.next.Enable = lapBeside(k, 1) > 0;
         kind = probeAxis(cfg.x);
         can = ~isempty(kind);
         h.probe.Enable = can;
@@ -3602,6 +3779,57 @@ end
         drawPlotTab(k);
     end
 
+    function n = numUnits(y)
+        % How many different units the channels y have (those this log has)
+        n = 0;
+        res = S.res;
+        if isempty(res) || isempty(res.runName), return; end
+        [~, ~, ~, keys] = plotTabItems(res);
+        y = y(ismember(y, keys));
+        u = cell(1, numel(y));
+        for q = 1:numel(y)
+            [~, ~, u{q}] = channelValues(res, y{q}, res.runStart(1), 1);
+        end
+        n = numel(unique(u));
+    end
+
+    function n = lapBeside(k, step)
+        % The lap before (step = -1) or after (1) the one plot tab k shows, 0 = none.
+        % From the whole run or all its laps, the next one is its first lap.
+        n = 0;
+        if isempty(S.res) || isempty(S.res.runName), return; end
+        r = plotRuns(k);
+        if ~isscalar(r), return; end
+        nums = sort(S.res.laps(S.res.laps(:, LAP.run) == r, LAP.num));
+        now = max(plotLaps(k, r), 0);
+        if step > 0
+            n = min([nums(nums > now); Inf]);
+        else
+            n = max([nums(nums < now); 0]);
+        end
+        if isinf(n)
+            n = 0;
+        end
+    end
+
+    function onStepLap(tb, step)
+        % The arrows beside a plot tab's Lap dropdown. A zoomed-in x axis stays
+        % where it is, to look at the same corner lap after lap.
+        k = findPlotTab(tb);
+        n = lapBeside(k, step);
+        if n == 0, return; end
+        p = plotTabs(k);
+        xl = [];
+        if ~isempty(p.view) && ~isempty(p.axs) && all(isvalid(p.axs)) && max(plotLaps(k, plotRuns(k))) > 0 && ~isequal(p.axs(1).XLim, p.view.full)
+            xl = p.axs(1).XLim;
+        end
+        p.h.lap.Value = n;
+        onPlotLap(tb);
+        if ~isempty(xl)
+            xlim(plotTabs(k).axs(1), xl);
+        end
+    end
+
     function keepPlotRuns(k)
         % Write down the runs plot tab k shows, so it goes on showing them
         if plotTabs(k).cfg.follow, return; end
@@ -3632,6 +3860,7 @@ end
         end
         setDirty(true);
         fillPlotTab(k);
+        rememberTabs();
         drawPlotTab(k);
     end
 
@@ -3725,6 +3954,9 @@ end
             r = plotRuns(k);
             p.probe.C = plotCurves(S.res, r, plotLaps(k, r), p.cfg.start);
             on = ~isempty(p.probe.C) && ~isempty(p.cfg.y);
+            if ~on
+                p.probe = NO_PROBES;
+            end
         end
         if on
             p.probe.h = plotProbes(p.axs, p.cfg.probes.(kind), kind);
@@ -3993,8 +4225,8 @@ end
     end
 
     function drawTabBar()
-        % One button per tab, plus a close button on those that can be
-        % closed. Rebuilt only when tabs were opened or closed; otherwise
+        % One button per tab under a coloured line (blue = the tab you are
+        % on), plus a close button on those that can be closed. Rebuilt only when tabs were opened or closed; otherwise
         % just the names and the highlight are updated.
         kids = tabs.Children;
         n = numel(kids);
@@ -4003,13 +4235,17 @@ end
             bar.tabs = kids;
             bar.btn = gobjects(1, n);
             bar.x = gobjects(1, n);
+            bar.line = gobjects(1, n);
             bar.on = NaN(1, n);
             for q = 1:n
                 % "+", Overview & runs, Log
                 tb = kids(q);
                 fixed = q <= 3;
+                bar.line(q) = uilabel(tabBar, 'Text', '');
+                bar.line(q).Layout.Row = 1;
+                bar.line(q).Layout.Column = 3 * q - [2 1];
                 b = uibutton(tabBar, 'Text', tb.Title, 'ButtonPushedFcn', @(~, ~) onBarClicked(tb));
-                b.Layout.Row = 1;
+                b.Layout.Row = 2;
                 b.Layout.Column = 3 * q - 2;
                 if fixed
                     b.Layout.Column = 3 * q - [2 1];
@@ -4021,7 +4257,7 @@ end
                 if fixed, continue; end
                 b.ContextMenu = tb.ContextMenu;
                 b = uibutton(tabBar, 'Text', char(10005), 'Tooltip', 'Close this tab', 'ButtonPushedFcn', @(~, ~) onCloseTab(tb));
-                b.Layout.Row = 1;
+                b.Layout.Row = 2;
                 b.Layout.Column = 3 * q - 1;
                 bar.x(q) = b;
             end
@@ -4030,9 +4266,13 @@ end
             on = kids(q) == tabs.SelectedTab;
             if bar.on(q) == on && strcmp(bar.btn(q).Text, kids(q).Title), continue; end      % already right
             bar.on(q) = on;
-            look = {'BackgroundColorMode', 'auto', 'FontColorMode', 'auto'};      % the light/dark theme's own colours
+            look = {'FontColor', [0.5 0.5 0.5]};
+            bar.line(q).BackgroundColor = [0.6 0.6 0.6];
+            if on || q == 1                                    % (a grey "+" would look switched off)
+                look = {'FontColorMode', 'auto'};              % the light/dark theme's own colour
+            end
             if on
-                look = {'BackgroundColor', [0.16 0.42 0.72], 'FontColor', [1 1 1]};
+                bar.line(q).BackgroundColor = [0.13 0.55 0.9];
             end
             set(bar.btn(q), 'Text', kids(q).Title, look{:});
             if q > 3
@@ -4367,6 +4607,7 @@ end
     function k = hitDivider()
         % Which divider is under the mouse: 1 = main, 2 = lap times, 3 = map, 0 = none
         k = 0;
+        if ~isempty(startScreen), return; end
         cp = fig.CurrentPoint;
         p = mainSplit.Position;                       % in figure pixels
         if cp(1) >= p(1) - 4 && cp(1) <= p(1) + p(3) + 4 && cp(2) >= p(2) && cp(2) <= p(2) + p(4)
@@ -4491,6 +4732,14 @@ end
         % Show the left panel at its last width, or hide it (the grey bar stays)
         left.Visible = on;
         main.ColumnWidth = {on * leftFits(), 8, '1x'};
+    end
+
+    function onTabsResized()
+        % The window changed size: keep the left panel within it
+        if left.Visible && main.ColumnWidth{1} ~= leftFits()
+            showLeft(true);
+        end
+        fitTabBar();
     end
 
     function w = leftFits()

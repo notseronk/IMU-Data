@@ -99,7 +99,7 @@ end
 missed = find(isfinite(lineXY(:, 1)))';
 missed = missed(~ismember(missed, laps(laps(:, LAP.src) >= 2, LAP.run)));
 if ~isempty(missed)
-    notes{end + 1} = sprintf('Lap line not crossed twice in %s: laps cut from the gyro heading instead', ...
+    notes{end + 1} = sprintf('Lap line not crossed twice in %s (or GNSS position missing for over 10 %% of it): laps cut from the gyro heading instead', ...
         strjoin(runName(missed), ', '));
 end
 skid = laps(:, LAP.src) >= 3;
@@ -115,9 +115,14 @@ end
 
 % Step 5: corners, named T1, T2... by matching each lap against the run's best lap
 % (a run with no valid lap: by where on track each apex is)
-corners = findCorners(yawS, v, R, latG, runSel, lapOf, fs, P);
+corners = findCorners(t, yawS, v, R, latG, runSel, lapOf, fs, P);
 bestLap = pickBestLaps(laps, lapValid, nRuns);
 corners = nameCorners(corners, laps, lapValid, bestLap, lapFrac, prep.posX, prep.posY, P);
+if ~isempty(corners)
+    [~, CRN] = columnIndex();
+    notes{end + 1} = sprintf('Corner passes: %d, of which %d have no name (not on a lap, or no clear match to the best lap)', ...
+        size(corners, 1), nnz(corners(:, CRN.turn) == 0));
+end
 
 % Step 6: roll gradient and grip envelope
 inRunMoving = runSel > 0 & vGnss > 3;

@@ -1,6 +1,6 @@
 function notes = lateralGCheck(latG, latGstatic, v, vGnss, yawS, speedTxt, attTxt)
 % Sanity check for the Log tab: lateral g should match speed x yaw rate.
-moving = vGnss > 3 & v > 3;
+moving = vGnss > 3 & v > 3 & isfinite(latG) & isfinite(latGstatic) & isfinite(yawS);
 expected = v(moving) .* deg2rad(yawS(moving)) / 9.81;
 c  = corrcoef(latG(moving), expected);
 c0 = corrcoef(latGstatic(moving), expected);

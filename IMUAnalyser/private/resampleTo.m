@@ -1,6 +1,16 @@
 function y = resampleTo(tNew, tOld, data)
-% Linear interpolation of data (rows at times tOld) onto times tNew.
-% Duplicate timestamps are dropped; outside the data range gives 0.
+% Readings (rows of data at times tOld) put onto times tNew: a straight line
+% between two neighbouring readings. NaN where there is no data: before the
+% first reading, after the last, and between readings more than maxGap
+% apart. Duplicate timestamps are dropped.
+tNew = tNew(:);
 [tu, iu] = unique(tOld(:));
-y = interp1(tu, data(iu, :), tNew, 'linear', 0);
+if numel(tu) < 2
+    y = NaN(numel(tNew), size(data, 2));
+    return;
+end
+y = interp1(tu, data(iu, :), tNew, 'linear', NaN);
+for g = find(diff(tu) > maxGap())'
+    y(tNew > tu(g) & tNew < tu(g + 1), :) = NaN;
+end
 end

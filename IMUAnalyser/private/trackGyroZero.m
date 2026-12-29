@@ -12,6 +12,7 @@ if ~(P.gyroBiasWinMin > 0), return; end
 halfWin = P.gyroBiasWinMin * 60;
 n = numel(t);
 z = gyro * up';                                 % raw rate about the vertical axis, deg/s
+z(~still) = 0;                                  % (NaN where the gyro is missing)
 cs = [0; cumsum(z .* still)];                   % running sums over parked samples only
 cn = [0; cumsum(double(still))];
 tg = (t(1):60:t(end))';

@@ -1,9 +1,12 @@
-function [seg, note, tabs] = loadSplits(logFile)
+function [seg, note, tabs, unreadable] = loadSplits(logFile)
 % Read <log>.splits.json if there is one (written by writeSplitsFile)
 % tabs = the tabs saved with it (see tabsFromJson)
+% unreadable = true if there is a file but it can't be read: Save must not
+% write over it
 seg = emptySeg();
 note = '';
 tabs = [];
+unreadable = false;
 f = splitsFile(logFile);
 if ~isfile(f), return; end
 try
@@ -61,6 +64,7 @@ try
     end
     note = sprintf('Loaded %s from %s', strjoin(what, ' and '), f);
 catch err
+    unreadable = true;
     seg = emptySeg();
     tabs = [];
     note = sprintf('Could not read %s (%s): starting from one run per logged stretch', f, err.message);

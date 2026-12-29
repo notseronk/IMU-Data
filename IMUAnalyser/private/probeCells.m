@@ -12,8 +12,10 @@ for c = 1:width(T)
     end
     fmt = '%.1f';
     if c == 1
-        fmt = '%.4g';
-    elseif contains(head, '(s)') || ~isempty(regexp(head, '\<g\>', 'once'))
+        D(:, c) = arrayfun(@probeText, T{:, c}, 'UniformOutput', false);
+        continue;
+    end
+    if contains(head, '(s)') || ~isempty(regexp(head, '\<g\>', 'once'))
         fmt = '%.2f';
     end
     gap = startsWith(head, 'Gap');
