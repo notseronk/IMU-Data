@@ -2,7 +2,7 @@ function [acc, notes] = moveToCoG(t, acc, gyro, gyroBias, up, latAxis, nSmooth, 
 % The accelerometer measures acceleration where the IMU is, not at the
 % centre of gravity. On a rigid body the two differ by
 %     a_IMU = a_CoG + alpha x r + omega x (omega x r)
-% r     = IMU position relative to the CoG (settings imuFwd, imuLeft, imuUp)
+% r     = IMU position relative to the CoG (imuFwd, imuLeft, imuUp, typed in the Vehicle window)
 % omega = angular rate (gyro), alpha = its rate of change.
 % The first term is tangential (rotation speeding up or slowing down, e.g.
 % turning in); the second is centripetal (always points towards the CoG
@@ -12,7 +12,7 @@ function [acc, notes] = moveToCoG(t, acc, gyro, gyroBias, up, latAxis, nSmooth, 
 r = [P.imuFwd, P.imuLeft, P.imuUp];     % m, vehicle axes (x forward, y left, z up)
 r(isnan(r)) = 0;
 if all(r == 0)
-    notes = {'  IMU taken to be at the centre of gravity (IMU position settings all 0)'};
+    notes = {'  IMU taken to be at the centre of gravity (IMU position in Vehicle all 0)'};
     return;
 end
 fwdAxis = cross(latAxis, up);

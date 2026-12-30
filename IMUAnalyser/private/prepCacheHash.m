@@ -2,7 +2,7 @@ function [h, ok] = prepCacheHash(key)
 % Hash of the key, the log's size and modified date and the cache version.
 % Bump PREP_CACHE_VERSION whenever imuPrepare (or anything it calls)
 % changes its results.
-PREP_CACHE_VERSION = 5;          % 2: plain-MATLAB roll/pitch filter; 3: vertical g; 4: GNSS quality; 5: missing data left empty
+PREP_CACHE_VERSION = 7;          % 2: plain-MATLAB roll/pitch filter; 3: vertical g; 4: GNSS quality; 5: missing data left empty; 6: wheel radius typed, not calculated; 7: signals for the Processing tab
 h = '';
 ok = false;
 fi = dir(key.file);

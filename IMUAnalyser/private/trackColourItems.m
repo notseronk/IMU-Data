@@ -5,6 +5,7 @@ function [items, keys, groups] = trackColourItems(res)
 L = {
     'inv',     'Inverter speed',                 'Speed'
     'gnss',    'GNSS speed',                     'Speed'
+    'gnssRaw', 'GNSS speed (as logged)',         'Speed'
     'slip',    'Wheel slip (inverter - GNSS)',   'Speed'
     'latAbs',  'Lateral g (absolute)',           'Acceleration'
     'lat',     'Lateral g (left + / right -)',   'Acceleration'
@@ -29,7 +30,7 @@ ok = true(size(L, 1), 1);
 ok(ismember(L(:, 1), {'inv', 'slip'})) = hasInv;
 ok(ismember(L(:, 1), {'roll', 'pitch'})) = any(isfinite(res.roll));
 for q = {'thr', 'throttle';  'brk', 'brake';  'str', 'steering';  'vert', 'vertG'; ...
-        'sats', 'gnssSats';  'hacc', 'gnssAcc';  'pdop', 'gnssPdop'}'
+        'gnssRaw', 'gnssRaw';  'sats', 'gnssSats';  'hacc', 'gnssAcc';  'pdop', 'gnssPdop'}'
     ok(strcmp(L(:, 1), q{1})) = isfield(res, q{2}) && any(isfinite(res.(q{2})));
 end
 items = L(ok, 2)';

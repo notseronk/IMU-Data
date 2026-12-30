@@ -102,10 +102,6 @@ ROLE_FIELDS = {'spd', 'utc', 'acc', 'gyr', 'invL', 'invR', 'pos', 'drv', 'sats',
 % used in the analysis (P.<key>).
 SETTINGS = {
     % key               label                                         value  unit
-    'smoothS',          'Smoothing window',                            0.3,  's'
-    'yawMinRadius',     'Min yaw rate for radius',                     8,    'deg/s'
-    'vMin',             'Min speed for radius',                        2,    'm/s'
-    'rMax',             'Max radius kept',                             60,   'm'
     'yawMinCorner',     'Yaw rate that defines a corner',              12,   'deg/s'
     'cornerMinS',       'Min corner duration',                         0.5,  's'
     'cornerMinG',       'Min corner peak lateral g',                   0.3,  'g'
@@ -118,17 +114,41 @@ SETTINGS = {
     'skidYaw',          'Skidpad: yaw rate that counts as circling',   15,   'deg/s'
     'skidTurns',        'Skidpad: circles in a row, each way',         1.5,  '-'
     'cornerMatchFrac',  'Corner match tolerance (fraction of lap)',    0.08, '-'
-    'gearbox',          'Gearbox ratio (motor:wheel)',                 14,   ':1'
-    'wheelRadius',      'Wheel radius (NaN = calibrate vs GNSS)',      NaN,  'm'
     'gnssSpeedScale',   'GNSS speed to m/s (NaN = auto)',              NaN,  'x'
     'utcOffsetH',       'Clock offset from UTC (1 in BST)',            0,    'h'
-    'gyroBiasWinMin',   'Gyro zero tracking window (0 = off)',        30,   'min'
-    'imuFwd',           'IMU position ahead of CoG (- = behind)',      0,    'm'
-    'imuLeft',          'IMU position left of CoG (- = right)',        0,    'm'
-    'imuUp',            'IMU position above CoG (- = below)',          0,    'm'
+    };
+
+% The settings of the processing steps, typed on the Processing tab (not in the Settings table):
+% field of P, name, default, unit, step of its arrows
+PROCESSING = {
+    'gyroBiasWinMin',   'Gyro drift window',                           30,   'min',    5
+    'smoothS',          'Smoothing window',                            0.3,  's',      0.05
+    'yawMinRadius',     'Min yaw rate for radius',                     8,    'deg/s',  1
+    'vMin',             'Min speed for radius',                        2,    'm/s',    0.5
+    'rMax',             'Max radius kept',                             60,   'm',      5
+    };
+% The steps shown there: key, name, one-line description, what it is used for
+% (tooltip), signals its graph can show (key and name)
+STEPS = {
+    'gnss',    '1  Clean GNSS speed',     'Removes false jumps in speed', ...
+        'Used for GNSS speed, finding when the car is parked, and finding which way is sideways. Always on.',  {'v', 'GNSS speed'}
+    'level',   '2  Level the IMU',        'Finds which way is up, so gravity isn''t read as cornering', ...
+        'Used for every g value and yaw rate. Always on.',                                                     {'', ''}
+    'drift',   '3  Correct gyro drift',   'Keeps yaw rate at zero when the car isn''t turning', ...
+        'Used for yaw rate, and so for corner radius and where laps are cut. Minutes either side to measure it over; 0 = off.',  {'yaw', 'Yaw rate'}
+    'speed',   '4  Wheel or GNSS speed',  'For radius, apex speed and lap length (not lap time)', ...
+        'Wheel speed reads high if the wheels spin; GNSS reads low in tight hairpins. The two are never mixed.',  {'v', 'Speed'}
+    'att',     '5  Correct body roll',    'Removes gravity from g when the car rolls or pitches', ...
+        'Used for lateral and longitudinal g.',                                                                {'lat', 'Lateral g'; 'lon', 'Longitudinal g'}
+    'smooth',  '6  Smooth',               'Averages out vibration in g and yaw rate', ...
+        'Used for lateral and longitudinal g, and for the yaw rate that finds corners and their radius. 0 = off.',  {'lat', 'Lateral g'; 'lon', 'Longitudinal g'; 'yaw', 'Yaw rate'}
+    'radius',  '7  Limit corner radius',  'Ignores radius when nearly straight or stopped', ...
+        'Used for Lat g vs radius, the grip envelope and the radius of each corner. Lowest yaw rate, lowest speed, largest radius.',  {'r', 'Corner radius'}
     };
 
 [LAP, CRN] = columnIndex();   % column names for res.laps / res.corners
+
+VEHICLE = vehicleItems();     % the car's measurements, typed in the Vehicle window (not in the Settings table)
 
 % App state, shared by all the callbacks below
 S = struct( ...
@@ -143,6 +163,11 @@ S = struct( ...
     'sel',       zeros(1, 0), ...         % runs selected in the session tree (empty = all)
     'splitNote', '', ...                  % where the runs and lap line came from (Log tab)
     'badSplits', false, ...               % the log's saved runs could not be read (Save keeps that file)
+    'car',       cell2struct(VEHICLE(:, 3), VEHICLE(:, 1)), ...   % the car's measurements for the next analysis (see vehicleItems)
+    'carKnown',  false, ...               % they were typed for this log, or saved with it (Save writes them)
+    'carAsked',  false, ...               % the Vehicle window has been shown for this log
+    'carNew',    false, ...               % typed, not analysed with yet
+    'clock',     0, ...                   % clock offset (h) kept with this log
     'dropNote',  '', ...                  % runs the last analysis had to drop, for the message line
     'ownSettings', {{}}, ...              % settings before a session was opened (with its own): back with the next MF4
     'oldData',   false, ...               % prep is from an older version's session, with missing readings filled in
@@ -168,8 +193,8 @@ main.ColumnSpacing = 2;
 
 % ---- top bar: file, analysis and plot buttons, name of the open log ----
 % Outside the left panel, so they stay when it is hidden
-topBar = uigridlayout(main, [1 10]);  topBar.Layout.Row = 1;  topBar.Layout.Column = [1 3];
-topBar.ColumnWidth = {'fit', 'fit', 'fit', 1, 'fit', 'fit', 1, 'fit', 'fit', '1x'};
+topBar = uigridlayout(main, [1 11]);  topBar.Layout.Row = 1;  topBar.Layout.Column = [1 3];
+topBar.ColumnWidth = {'fit', 'fit', 'fit', 1, 'fit', 'fit', 'fit', 1, 'fit', 'fit', '1x'};
 topBar.Padding = [0 2 0 2];  topBar.ColumnSpacing = 6;
 icon = @(name) fullfile(fileparts(mfilename('fullpath')), 'private', 'icons', [name '.svg']);
 uibutton(topBar, 'Text', 'Open...', 'Icon', icon('open'), 'ButtonPushedFcn', @(~, ~) onBrowse(), ...
@@ -185,6 +210,8 @@ analyseBtn = uibutton(topBar, 'Text', 'Analyse', 'Icon', icon('analyse'), 'Enabl
     'Tooltip', 'Analyse the log again with the current settings', 'ButtonPushedFcn', @(~, ~) onAnalyse());
 uibutton(topBar, 'Text', 'Settings...', 'Icon', icon('settings'), 'Tooltip', 'Channel mapping and analysis settings', ...
     'ButtonPushedFcn', @(~, ~) showSettings());
+carBtn = uibutton(topBar, 'Text', 'Vehicle...', 'Icon', icon('vehicle'), 'Enable', 'off', 'Tooltip', ...
+    'Wheel radius, gearbox ratio and IMU position for this log', 'ButtonPushedFcn', @(~, ~) onVehicle());
 uilabel(topBar, 'Text', '', 'BackgroundColor', [0.55 0.55 0.55]);
 popBtn = uibutton(topBar, 'Text', 'Pop out plot', 'Icon', icon('popout'), 'Enable', 'off', 'Tooltip', ...
     'Open the plot on the current tab in its own resizable figure window', 'ButtonPushedFcn', @(~, ~) onPopOut());
@@ -211,24 +238,15 @@ statusLbl = uilabel(left, 'Text', '', 'WordWrap', 'on');
 % ---- Settings window: channel mapping + analysis settings ---------------
 % Built once and hidden; closing it only hides it, so its tables keep
 % their values (getSettings and onAnalyse read them).
-setFig = uifigure('Name', 'IMU Analyser - Settings', 'Position', fitToScreen([120 120 560 760]), 'Visible', 'off', ...
+setFig = uifigure('Name', 'IMU Analyser - Settings', 'Position', fitToScreen([120 120 560 660]), 'Visible', 'off', ...
     'CloseRequestFcn', @(src, ~) set(src, 'Visible', 'off'));
-sg = uigridlayout(setFig, [8 1]);
-sg.RowHeight = {22, 200, 22, 30, 30, '1x', 34, 20};
+sg = uigridlayout(setFig, [6 1]);
+sg.RowHeight = {22, 200, 22, '1x', 34, 20};
 uilabel(sg, 'Text', 'Channel mapping (found by CAN ID - edit Group / Signals if needed)', 'FontWeight', 'bold');
 mapTable = uitable(sg, 'ColumnName', {'Role', 'CAN ID', 'Group', 'Signals', 'Status'}, ...
     'ColumnEditable', [false false true true false], ...
     'RowName', {}, 'Data', initialMapData(ROLES));
 uilabel(sg, 'Text', 'Analysis settings', 'FontWeight', 'bold');
-speedRow = uigridlayout(sg, [1 2]);  speedRow.ColumnWidth = {150, '1x'};  speedRow.Padding = [0 0 0 0];
-uilabel(speedRow, 'Text', 'Speed for radius / apex:');
-speedDrop = uidropdown(speedRow, 'Items', {'Rear wheel speed (motor RPM)', 'GNSS ground speed'}, ...
-    'ItemsData', {'wheel', 'gnss'}, 'Value', 'wheel');
-attRow = uigridlayout(sg, [1 2]);  attRow.ColumnWidth = {150, '1x'};  attRow.Padding = [0 0 0 0];
-uilabel(attRow, 'Text', 'Lateral g:');
-attDrop = uidropdown(attRow, 'Items', {'Roll/pitch corrected', 'Static levelling only'}, ...
-    'ItemsData', {'corr', 'static'}, 'Value', 'corr', 'Tooltip', ...
-    'Corrected: removes gravity leaking into lateral g from body roll/pitch and parking slopes.');
 setTable = uitable(sg, 'ColumnName', {'Setting', 'Value', 'Unit'}, ...
     'ColumnEditable', [false true false], 'RowName', {}, ...
     'Data', SETTINGS(:, 2:4));
@@ -239,10 +257,10 @@ uibutton(setBtns, 'Text', 'Clear cache', 'ButtonPushedFcn', @(~, ~) onClearCache
 uilabel(setBtns, 'Text', '');
 uibutton(setBtns, 'Text', 'Reset settings', 'ButtonPushedFcn', @(~, ~) set(setTable, 'Data', SETTINGS(:, 2:4)));
 uibutton(setBtns, 'Text', 'Analyse', 'FontWeight', 'bold', 'ButtonPushedFcn', @(~, ~) onAnalyse());
-uilabel(sg, 'Text', 'Changes take effect when you press Analyse.', 'FontColor', [0.4 0.4 0.4]);
+uilabel(sg, 'Text', 'Changes take effect when you press Analyse. Speed, smoothing and other steps: Processing tab.', 'FontColor', [0.5 0.5 0.5]);
 
 % ---- right side: one tab per view ---------------------------------------
-% Overview & runs and Log are always open; the others are opened from the
+% Overview & runs, Processing and Log are always open; the others are opened from the
 % "+" tab (see VIEWS below) and closed by right-clicking them.
 % MATLAB's own tab headers can't hold a close button, so tabBar (buttons, see
 % drawTabBar) covers them: it shares the top row with the tab group.
@@ -258,7 +276,9 @@ bar = struct('tabs', [], 'btn', gobjects(0), 'x', gobjects(0), 'line', gobjects(
 % to move it): with a tab just created, MATLAB (R2026b) can hang.
 tabNew      = uitab(tabs, 'Title', '+');
 tabRuns     = uitab(tabs, 'Title', 'Overview & runs');
+tabProc     = uitab(tabs, 'Title', 'Processing');
 tabLog      = uitab(tabs, 'Title', 'Log');
+FIXED_TABS = 4;                                                   % these four can't be closed
 tabTrack    = uitab(tabs, 'Title', 'Track map');
 tabGvsR     = uitab(tabs, 'Title', 'Lat g vs radius');
 tabApex     = uitab(tabs, 'Title', 'Apex speed');
@@ -330,9 +350,9 @@ undoBtn = uibutton(edBar, 'Text', 'Undo', 'Enable', 'off', 'ButtonPushedFcn', @(
 redoBtn = uibutton(edBar, 'Text', 'Redo', 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) onRedo(), ...
     'Tooltip', 'Redo the edit just undone (Ctrl+Y)');
 uilabel(edBar, 'Text', '|', 'HorizontalAlignment', 'center', 'FontColor', [0.6 0.6 0.6]);
-lineBtn = uibutton(edBar, 'Text', 'Draw lap line', 'ButtonPushedFcn', @(~, ~) onLineButton(), 'Tooltip', ...
-    ['Click two points on the map, one each side of the track. Laps of the selected runs (all runs if the whole ', ...
-    'session is selected) are then cut where the car crosses the line; each run keeps its own line.']);
+LINE_TIP = ['Click two points on the map, one each side of the track. Laps of the selected runs (all runs if the whole ', ...
+    'session is selected) are then cut where the car crosses the line; each run keeps its own line.'];
+lineBtn = uibutton(edBar, 'Text', 'Draw lap line', 'ButtonPushedFcn', @(~, ~) onLineButton(), 'Tooltip', LINE_TIP);
 clearLineBtn = uibutton(edBar, 'Text', 'Clear lap line', 'ButtonPushedFcn', @(~, ~) onClearLine(), ...
     'Tooltip', 'Remove the lap line of the selected runs (all runs if the whole session is selected): laps from the gyro heading again');
 edMsg = uilabel(edBar, 'Text', '', 'FontColor', [0.2 0.45 0.2]);
@@ -473,6 +493,67 @@ uilabel(ggBar, 'Text', ['Moving samples at 10 Hz. g-g: outline = 95th percentile
     'FontColor', [0.4 0.4 0.4]);
 ggPlots = uigridlayout(g, [1 2]);  ggPlots.Padding = [0 0 0 0];
 axGG = uiaxes(ggPlots);  axRoll = uiaxes(ggPlots);
+
+% Processing: a row per step (name, setting, what it did to this log) and its
+% description, over a graph of the chosen step before and after
+nSteps = size(STEPS, 1);
+procGrid = uigridlayout(tabProc, [nSteps + 4, 3], 'Scrollable', 'on');
+procGrid.RowHeight = [{20}, repmat({44}, 1, nSteps), {26, '1x', 20}];  procGrid.RowSpacing = 2;
+procGrid.ColumnWidth = {'1x', 310, '0.7x'};
+uilabel(procGrid, 'Text', 'Step', 'FontWeight', 'bold');
+uilabel(procGrid, 'Text', 'Setting', 'FontWeight', 'bold');
+uilabel(procGrid, 'Text', 'What it did to this log', 'FontWeight', 'bold');
+proc = struct('btn', gobjects(1, nSteps), 'did', gobjects(1, nSteps), 'box', struct(), 'step', 'smooth', 'run', []);     % its controls, the chosen step, the run drawn
+for iStep = 1:nSteps
+    g = uigridlayout(procGrid, [2 1], 'Padding', [0 0 0 0], 'RowSpacing', 0);  g.RowHeight = {26, 16};
+    g.Layout.Row = iStep + 1;  g.Layout.Column = 1;
+    proc.btn(iStep) = uibutton(g, 'Text', STEPS{iStep, 2}, 'HorizontalAlignment', 'left', 'Tooltip', [STEPS{iStep, 4} ' Click to see its graph.'], ...
+        'ButtonPushedFcn', @(~, ~) onProcStep(STEPS{iStep, 1}));
+    uilabel(g, 'Text', ['      ' STEPS{iStep, 3}], 'FontColor', [0.5 0.5 0.5], 'FontSize', 11, 'Tooltip', STEPS{iStep, 4});
+    g = uigridlayout(procGrid, [1 6], 'Padding', [0 9 0 9], 'ColumnSpacing', 4);
+    g.Layout.Row = iStep + 1;  g.Layout.Column = 2;
+    switch STEPS{iStep, 1}
+        case {'gnss', 'level'}
+            g.ColumnWidth = {'1x'};
+            uilabel(g, 'Text', 'Always on', 'FontColor', [0.5 0.5 0.5]);
+            stepKeys = {};
+        case 'speed'
+            g.ColumnWidth = {200};
+            speedDrop = uidropdown(g, 'Items', {'Wheel speed (motor RPM)', 'GNSS speed'}, 'ItemsData', {'wheel', 'gnss'}, ...
+                'Value', 'wheel', 'ValueChangedFcn', @(~, ~) onProcStep('speed'));
+            stepKeys = {};
+        case 'att'
+            g.ColumnWidth = {200};
+            attDrop = uidropdown(g, 'Items', {'Corrected', 'Static levelling only'}, 'ItemsData', {'corr', 'static'}, ...
+                'Value', 'corr', 'ValueChangedFcn', @(~, ~) onProcStep('att'));
+            stepKeys = {};
+        case 'drift'
+            stepKeys = {'gyroBiasWinMin'};
+        case 'smooth'
+            stepKeys = {'smoothS'};
+        case 'radius'
+            stepKeys = {'yawMinRadius', 'vMin', 'rMax'};
+    end
+    if ~isempty(stepKeys)
+        g.ColumnWidth = {65, 36, 65, 26, 65, 20};
+    end
+    for iKey = 1:numel(stepKeys)
+        stepDef = PROCESSING(strcmp(PROCESSING(:, 1), stepKeys{iKey}), :);
+        proc.box.(stepKeys{iKey}) = uispinner(g, 'Limits', [0 Inf], 'Value', stepDef{3}, 'Step', stepDef{5}, 'ValueDisplayFormat', '%.4g', ...
+            'Tooltip', stepDef{2}, 'Tag', stepDef{1}, 'ValueChangedFcn', @(~, ~) onProcStep(STEPS{iStep, 1}));
+        uilabel(g, 'Text', stepDef{4});
+    end
+    proc.did(iStep) = uilabel(procGrid, 'Text', '');
+    proc.did(iStep).Layout.Row = iStep + 1;  proc.did(iStep).Layout.Column = 3;
+end
+g = uigridlayout(procGrid, [1 4], 'Padding', [0 0 0 0]);  g.Layout.Row = nSteps + 2;  g.Layout.Column = [1 3];
+g.ColumnWidth = {40, 150, '1x', 110};
+procShowLbl = uilabel(g, 'Text', 'Show');
+procShow = uidropdown(g, 'Items', {'-'}, 'ItemsData', {''}, 'ValueChangedFcn', @(~, ~) drawProc(), 'Tooltip', 'The signals this step changes');
+uilabel(g, 'Text', 'Grey = before the step, blue = after. Pick a run in the session tree; scroll to zoom, drag to move.', 'FontColor', [0.5 0.5 0.5]);
+uibutton(g, 'Text', 'Reset steps', 'Tooltip', 'Back to the default settings of these steps', 'ButtonPushedFcn', @(~, ~) onProcReset());
+axProc = uiaxes(procGrid);  axProc.Layout.Row = nSteps + 3;  axProc.Layout.Column = [1 3];
+procNote = uilabel(procGrid, 'Text', '');  procNote.Layout.Row = nSteps + 4;  procNote.Layout.Column = [1 3];
 
 % Log: plain text
 g = uigridlayout(tabLog, [1 1]);
@@ -618,6 +699,7 @@ end
 %   3.17 Opening and closing tabs
 %   3.18 Pop out and Export
 %   3.19 Draggable dividers (and the window's mouse callbacks)
+%   3.20 Processing tab
 
     % ---- 3.1 Loading a file and running the analysis ------------------------
     function onBrowse()
@@ -704,7 +786,8 @@ end
         S.ds = ds;
         S.file = f;
         if ~isempty(S.session) && ~isempty(S.ownSettings)      % a session's settings end with it
-            [setTable.Data, speedDrop.Value, attDrop.Value] = S.ownSettings{:};
+            [setTable.Data, own] = S.ownSettings{:};
+            setProc(own);
         end
         S.ownSettings = {};
         S.oldData = false;
@@ -712,7 +795,16 @@ end
         S.cache = containers.Map();
         S.res = [];
         S.prep = [];
-        [S.seg, S.splitNote, savedTabs, S.badSplits] = loadSplits(f);
+        [S.seg, S.splitNote, savedTabs, S.badSplits, car, S.clock] = loadSplits(f);
+        S.carKnown = ~isempty(car);                            % not the last log's
+        S.carAsked = false;
+        S.carNew = false;
+        if S.carKnown
+            S.car = carFrom(car);
+        else
+            S.car = newCar();
+        end
+        setTable.Data{strcmp(SETTINGS(:, 1), 'utcOffsetH'), 2} = S.clock;
         resetForNewFile();
         restoreTabs(savedTabs);
         showFile(f);
@@ -724,7 +816,7 @@ end
             [mapTable.Data, S.groupList] = detectGroups(S.ds, ROLES);
             prepCacheSave(struct('file', f, 'what', 'channel groups'), struct('M', {mapTable.Data}, 'groupList', {S.groupList}));
         end
-        analyseBtn.Enable = 'on';
+        set([analyseBtn carBtn], 'Enable', 'on');
         isRequired = [ROLES{:, 4}]';
         missing = ~strcmp(mapTable.Data(:, 5), 'found') & isRequired;
         delete(cleanup);
@@ -791,6 +883,9 @@ end
         for ax = [axTl axMap axTrack axGR axApex axLaps axGG axRoll]
             resetAx(ax);
         end
+        resetAx(axProc);
+        set(proc.did, 'Text', '');
+        procNote.Text = '';
         lapTable.Data = [];
         cornTable.Data = [];
         cfCount.Text = '';
@@ -816,13 +911,23 @@ end
                 mapTable.Data(new, :) = M(new, :);
             end
         end
+        if ~S.carKnown && ~S.carAsked
+            askVehicle(true);
+        end
         P = getSettings();
         bad = settingsProblems(P);
         if ~isempty(bad)
-            [~, at] = ismember(bad(:, 1), SETTINGS(:, 1));
-            showSettings();
-            uialert(setFig, sprintf('Not analysed. Please correct:\n\n%s', ...
-                strjoin(strcat('"', SETTINGS(at, 2), '"', {' '}, bad(:, 2)), newline)), 'Check the settings');
+            labels = [SETTINGS(:, 1:2); VEHICLE(:, 1:2); PROCESSING(:, 1:2)];
+            [~, at] = ismember(bad(:, 1), labels(:, 1));
+            where = fig;
+            if all(ismember(bad(:, 1), PROCESSING(:, 1)))
+                showTab(tabProc);
+            else
+                showSettings();
+                where = setFig;
+            end
+            uialert(where, sprintf('Not analysed. Please correct:\n\n%s', ...
+                strjoin(strcat('"', labels(at, 2), '"', {' '}, bad(:, 2)), newline)), 'Check the settings');
             return;
         end
         reanalysis = ~isempty(S.res);
@@ -871,7 +976,14 @@ end
         if reanalysis && ~isempty(S.session)
             setDirty(true);
         end
-        showTab(tabRuns);
+        if S.carNew || S.clock ~= P.utcOffsetH           % Save keeps these with the log
+            S.carNew = false;
+            S.clock = P.utcOffsetH;
+            setDirty(true);
+        end
+        if ~reanalysis || tabs.SelectedTab ~= tabProc    % there: stay, to see what the new settings did
+            showTab(tabRuns);
+        end
 
         function ok = readAndPrepare()
         % Read every channel in the mapping table, then imuPrepare -> S.prep
@@ -950,7 +1062,7 @@ end
         popBtn.Enable = 'on';
         saveBtn.Enable = 'on';
         saveAsBtn.Enable = 'on';
-        analyseBtn.Enable = ~isempty(S.ds) || isfile(S.file);
+        set([analyseBtn carBtn], 'Enable', ~isempty(S.ds) || isfile(S.file));
     end
 
     function useSavedHandTimes()
@@ -1081,8 +1193,113 @@ end
         end
     end
 
+    function onVehicle()
+        % Vehicle...: change the car's measurements for this log
+        if askVehicle(false)
+            onAnalyse();
+        end
+    end
+
+    function car = newCar()
+        % For a log with no vehicle values saved: the gearbox ratio and IMU position
+        % typed last, on any log. The wheel radius is blank, as it changes with the tyres.
+        last = getpref('IMUAnalyser', 'vehicle', struct());
+        car = carFrom(last);
+        car.wheelRadius = NaN;
+    end
+
+    function car = carFrom(X)
+        % The vehicle values in struct X, with the usual ones for any it lacks
+        car = struct();
+        for k = 1:size(VEHICLE, 1)
+            car.(VEHICLE{k, 1}) = VEHICLE{k, 3};
+            if isfield(X, VEHICLE{k, 1})
+                car.(VEHICLE{k, 1}) = X.(VEHICLE{k, 1});
+            end
+        end
+    end
+
+    function ok = askVehicle(first)
+        % The Vehicle window: type the car's measurements for this log (S.car).
+        % Waits until it is closed; ok = true if they are to be used. first =
+        % the log has none saved: Cancel then analyses without a wheel radius.
+        ok = false;
+        n = size(VEHICLE, 1);
+        size0 = [430 310];
+        d = uifigure('Name', 'IMU Analyser - Vehicle', 'Visible', 'off', 'WindowStyle', 'modal', 'Resize', 'off', 'Position', ...
+            fitToScreen([fig.Position(1:2) + (fig.Position(3:4) - size0) / 2, size0]));
+        dg = uigridlayout(d, [n + 5, 3]);
+        dg.RowHeight = [{22}, repmat({24}, 1, n + 1), {'1x', 32, 30}];
+        dg.ColumnWidth = {'1x', 90, 25};  dg.RowSpacing = 6;
+        [~, nm, ext] = fileparts(S.file);
+        lb = uilabel(dg, 'Text', [nm ext], 'FontWeight', 'bold');  lb.Layout.Column = [1 3];
+        box = gobjects(n, 1);
+        for k = 1:n
+            row = k + 1 + (k > 2);                               % the IMU rows are under a heading
+            if k == 3
+                lb = uilabel(dg, 'Text', 'IMU position from the centre of gravity', 'FontWeight', 'bold');
+                lb.Layout.Row = row - 1;  lb.Layout.Column = [1 3];
+            end
+            lb = uilabel(dg, 'Text', VEHICLE{k, 2}, 'Tooltip', VEHICLE{k, 6});
+            lb.Layout.Row = row;  lb.Layout.Column = 1;
+            txt = '';
+            if ~isnan(S.car.(VEHICLE{k, 1}))
+                txt = sprintf('%.6g', S.car.(VEHICLE{k, 1}));
+            end
+            box(k) = uieditfield(dg, 'text', 'Value', txt, 'Tag', VEHICLE{k, 1}, 'Tooltip', VEHICLE{k, 6});
+            box(k).Layout.Row = row;  box(k).Layout.Column = 2;
+            lb = uilabel(dg, 'Text', VEHICLE{k, 4});
+            lb.Layout.Row = row;  lb.Layout.Column = 3;
+        end
+        without = 'Without a wheel radius';
+        if first
+            without = 'Without a wheel radius, or with Cancel';
+        end
+        say = uilabel(dg, 'WordWrap', 'on', 'VerticalAlignment', 'top', 'FontColor', [0.5 0.5 0.5], 'Text', ...
+            [without ', GNSS speed is used and inverter speed is left empty. Save keeps these values with the log.']);
+        say.Layout.Row = [n + 3, n + 4];  say.Layout.Column = [1 3];
+        dg.RowHeight{n + 4} = 10;
+        bg = uigridlayout(dg, [1 3]);  bg.Layout.Row = n + 5;  bg.Layout.Column = [1 3];
+        bg.Padding = [0 0 0 0];  bg.ColumnWidth = {'1x', 90, 90};
+        uilabel(bg, 'Text', '');
+        uibutton(bg, 'Text', 'Cancel', 'ButtonPushedFcn', @(~, ~) delete(d));
+        uibutton(bg, 'Text', 'Analyse', 'FontWeight', 'bold', 'ButtonPushedFcn', @(~, ~) useThem());
+        d.Visible = 'on';
+        uiwait(d);
+        S.carAsked = true;
+
+        function useThem()
+            car = struct();
+            for q = 1:n
+                val = str2double(box(q).Value);
+                if imag(val) ~= 0 || (isnan(val) && ~isempty(strtrim(box(q).Value)))
+                    val = Inf;                                    % not a number: refused below
+                end
+                car.(VEHICLE{q, 1}) = val;
+            end
+            P = getSettings();
+            for q = 1:n
+                P.(VEHICLE{q, 1}) = car.(VEHICLE{q, 1});
+            end
+            bad = settingsProblems(P);
+            [mine, at] = ismember(bad(:, 1), VEHICLE(:, 1));
+            if any(mine)
+                q = find(mine, 1);
+                say.Text = sprintf('"%s" %s.', VEHICLE{at(q), 2}, bad{q, 2});
+                say.FontColor = [0.85 0.25 0.25];
+                return;
+            end
+            S.carNew = S.carNew || ~S.carKnown || ~isequaln(car, S.car);     % Save has something to keep
+            S.car = car;
+            S.carKnown = true;
+            setpref('IMUAnalyser', 'vehicle', rmfield(car, 'wheelRadius'));
+            ok = true;
+            delete(d);
+        end
+    end
+
     function P = getSettings()
-        % Settings table -> struct P with one field per SETTINGS key
+        % Settings table, vehicle values and processing steps -> struct P with one field per key
         D = setTable.Data;
         P = struct();
         for k = 1:size(SETTINGS, 1)
@@ -1095,8 +1312,13 @@ end
             end
             P.(SETTINGS{k, 1}) = val;
         end
-        P.speedSource = speedDrop.Value;   % 'wheel' or 'gnss'
-        P.attitude = attDrop.Value;        % 'corr' or 'static'
+        for k = 1:size(VEHICLE, 1)
+            P.(VEHICLE{k, 1}) = S.car.(VEHICLE{k, 1});
+        end
+        X = getProc();
+        for f = fieldnames(X)'
+            P.(f{1}) = X.(f{1});
+        end
     end
 
     % ---- 3.3 Saving and opening: Save, Save as, sessions, split files, cropped MF4 ----
@@ -1222,7 +1444,7 @@ end
             'mf4', S.file, 'prep', S.prep, 'seg', seg, 'P', S.P, 'settingsTable', {setTable.Data}, ...
             'speedSource', speedDrop.Value, 'attitude', attDrop.Value, 'mapping', {mapTable.Data}, ...
             'groupList', {S.groupList}, 'splitNote', S.splitNote, 'selT', selIntervals(), 'selGroup', S.selGroup, ...
-            'timeline', tlState.xl, 'mapView', mapState.view, 'openTabs', {openTabs()});
+            'timeline', tlState.xl, 'mapView', mapState.view, 'openTabs', {openTabs()}, 'carKnown', S.carKnown);
         try
             save(out, 'session', '-mat', '-v7');
             ok = true;
@@ -1245,7 +1467,7 @@ end
             return;
         end
         if isempty(S.session)                        % to go back to when an MF4 is opened next
-            S.ownSettings = {setTable.Data, speedDrop.Value, attDrop.Value};
+            S.ownSettings = {setTable.Data, getProc()};
         end
         S.file = X.mf4;
         S.badSplits = false;
@@ -1276,6 +1498,20 @@ end
                 S.P.(SETTINGS{q, 1}) = SETTINGS{q, 3};
             end
         end
+        S.car = carFrom(S.P);
+        for k = 1:size(VEHICLE, 1)
+            S.P.(VEHICLE{k, 1}) = S.car.(VEHICLE{k, 1});
+        end
+        S.carKnown = isfield(X, 'carKnown') && X.carKnown;      % older sessions: asked by Analyse
+        S.carAsked = false;
+        S.carNew = false;
+        S.clock = S.P.utcOffsetH;
+        for q = 1:size(PROCESSING, 1)                           % the defaults for any it lacks
+            if ~isfield(S.P, PROCESSING{q, 1}) || ~(S.P.(PROCESSING{q, 1}) >= 0)
+                S.P.(PROCESSING{q, 1}) = PROCESSING{q, 3};
+            end
+        end
+        setProc(S.P);
         speedDrop.Value = X.speedSource;
         attDrop.Value = X.attitude;
         resetForNewFile();
@@ -1304,6 +1540,10 @@ end
             uialert(fig, ['This session was saved by an older version, which filled in missing readings (gaps in wheel speed, ', ...
                 'GNSS speed and gyro). Those values are still in it. Press Analyse to read the MF4 again and leave the gaps ', ...
                 'empty, then Save.'], 'Older session: press Analyse', 'Icon', 'warning');
+        elseif isnan(S.P.wheelRadius) && any(isfinite(S.prep.vInv))
+            delete(cleanup);
+            uialert(fig, ['The wheel radius in this session was worked out from GNSS speed by an older version, not typed. ', ...
+                'Press Analyse to type it, then Save.'], 'Older session: press Analyse', 'Icon', 'warning');
         end
     end
 
@@ -1320,7 +1560,11 @@ end
             S.badSplits = false;
         end
         try
-            writeSplitsFile(fname, S.seg, rr, S.res, S.prep.t, S.handKey, S.handVal, openTabs());
+            car = [];
+            if S.carKnown
+                car = carFrom(S.P);                       % as analysed
+            end
+            writeSplitsFile(fname, S.seg, rr, S.res, S.prep.t, S.handKey, S.handVal, openTabs(), car, S.P.utcOffsetH);
             ok = true;
         catch err
             uialert(fig, sprintf('Could not save %s:\n%s', fname, err.message), 'Save failed');
@@ -1408,7 +1652,7 @@ end
     end
 
     function v = allViews()
-        v = [tabTrack tabGvsR tabApex tabGG tabLaps tabCorners plotTabs.tab];
+        v = [tabProc tabTrack tabGvsR tabApex tabGG tabLaps tabCorners plotTabs.tab];
     end
 
     function onTabChanged()
@@ -1427,7 +1671,9 @@ end
         % Draw one tab from S.view (the selected runs)
         S.stale(S.stale == tb) = [];
         V = S.view;
-        if tb == tabGvsR
+        if tb == tabProc
+            drawProc();
+        elseif tb == tabGvsR
             plotGvsR(axGR, V, S.P);
         elseif tb == tabApex
             plotApex(axApex, V, S.P);
@@ -1564,6 +1810,12 @@ end
         end
         if isempty(val)
             val = NaN;
+        end
+        typed = strtrim(num2str(evt.EditData));
+        if ~(isfinite(val) && val > 0) && ~isempty(typed) && ~strcmpi(typed, 'NaN')     % an empty cell removes the time
+            uialert(fig, sprintf('Could not read "%s" as a lap time. Type it in seconds, for example 65.2.', typed), 'Not a lap time');
+            src.Data = lapsTable(S.view, handFor(S.view));
+            return;
         end
         key = S.view.laps(row, LAP.startIdx);
         k = find(S.handKey == key, 1);
@@ -1929,8 +2181,14 @@ end
                 showSelected();
                 return;
             end
+            isDefault = isempty(val) || ~isempty(regexp(val, '^Run \d+$', 'once'));
+            if isDefault && strcmp(S.res.runName{S.sel}, sprintf('Run %d', S.sel))
+                showSelected();
+                edMsg.Text = sprintf('"Run" and a number always follows the run order, so this stays Run %d.', S.sel);
+                return;
+            end
             remember('Rename');
-            if ~isempty(val) && isempty(regexp(val, '^Run \d+$', 'once'))
+            if ~isDefault
                 % a default name ("Run 3") follows the run order: see runSegment
                 renameRun(S.sel, val);
                 return;
@@ -2746,7 +3004,8 @@ end
         else
             lineBtn.Text = 'Draw lap line';
         end
-        if ~hasPos
+        lineBtn.Tooltip = LINE_TIP;
+        if has && ~hasPos
             lineBtn.Tooltip = 'Needs GNSS position (latitude/longitude, CAN ID 0xD1) in the log';
         end
         % options that would do nothing now are greyed out: the lap bars always show
@@ -4238,9 +4497,9 @@ end
             bar.line = gobjects(1, n);
             bar.on = NaN(1, n);
             for q = 1:n
-                % "+", Overview & runs, Log
+                % "+", Overview & runs, Processing, Log
                 tb = kids(q);
-                fixed = q <= 3;
+                fixed = q <= FIXED_TABS;
                 bar.line(q) = uilabel(tabBar, 'Text', '');
                 bar.line(q).Layout.Row = 1;
                 bar.line(q).Layout.Column = 3 * q - [2 1];
@@ -4275,7 +4534,7 @@ end
                 bar.line(q).BackgroundColor = [0.13 0.55 0.9];
             end
             set(bar.btn(q), 'Text', kids(q).Title, look{:});
-            if q > 3
+            if q > FIXED_TABS
                 set(bar.x(q), look{:});
             end
         end
@@ -4358,9 +4617,9 @@ end
     end
 
     function onCloseOthers(tb)
-        % not Overview & runs, Log, "+"
+        % not Overview & runs, Processing, Log, "+"
         kids = tabs.Children;
-        kids = kids(4:end);
+        kids = kids(FIXED_TABS + 1:end);
         kids = kids(kids ~= tb);
         showTab(tb);
         for q = 1:numel(kids)
@@ -4395,7 +4654,7 @@ end
         % The optional tabs now open, in order, as saved with a log or
         % session: struct('view', key) for a ready-made view, or a plotTabCfg
         kids = tabs.Children;
-        kids = kids(4:end);
+        kids = kids(FIXED_TABS + 1:end);
         list = cell(1, numel(kids));
         for q = 1:numel(kids)
             k = findPlotTab(kids(q));
@@ -4412,7 +4671,7 @@ end
         % but a list (none saved) leaves the open ones as they are.
         if ~iscell(list), return; end
         kids = tabs.Children;
-        for q = 4:numel(kids)
+        for q = FIXED_TABS + 1:numel(kids)
             closeTab(kids(q));
         end
         for q = 1:numel(list)
@@ -4453,7 +4712,10 @@ end
         if isempty(S.view), return; end
         sel = tabs.SelectedTab;
         [~, base] = fileparts(S.file);
-        if sel == tabGvsR
+        if sel == tabProc
+            [D, nm] = procData();
+            plotStep(axes(figure('Name', ['Processing - ' base])), D, nm);
+        elseif sel == tabGvsR
             plotGvsR(axes(figure('Name', ['Lat g vs radius - ' base])), S.view, S.P);
         elseif sel == tabApex
             plotApex(axes(figure('Name', ['Apex speed - ' base])), S.view, S.P);
@@ -4747,6 +5009,103 @@ end
         w = max(min(leftWidth, fig.Position(3) - 400), 150);
     end
 
+    % ---- 3.20 Processing tab ------------------------------------------------
+
+    function X = getProc()
+        % The settings on the Processing tab, as fields of P
+        X = struct('speedSource', speedDrop.Value, 'attitude', attDrop.Value);
+        for k = 1:size(PROCESSING, 1)
+            X.(PROCESSING{k, 1}) = proc.box.(PROCESSING{k, 1}).Value;
+        end
+    end
+
+    function setProc(X)
+        speedDrop.Value = X.speedSource;
+        attDrop.Value = X.attitude;
+        for k = 1:size(PROCESSING, 1)
+            proc.box.(PROCESSING{k, 1}).Value = X.(PROCESSING{k, 1});
+        end
+    end
+
+    function onProcReset()
+        X = cell2struct(PROCESSING(:, 3), PROCESSING(:, 1));
+        X.speedSource = 'wheel';
+        X.attitude = 'corr';
+        setProc(X);
+        drawProc();
+    end
+
+    function onProcStep(key)
+        % A step was clicked, or its setting changed: show its graph
+        proc.step = key;
+        drawProc();
+    end
+
+    function [D, nm] = procData()
+        % The chosen step before and after, on the first of the selected runs
+        nm = 'No runs';
+        jj = [];
+        proc.run = [];
+        r = min([S.sel(:); numel(S.res.runName)]);
+        if isempty(S.sel)
+            r = min(1, numel(S.res.runName));
+        end
+        if r > 0
+            nm = S.res.runName{r};
+            jj = (S.res.runStart(r):S.res.runEnd(r))';
+            proc.run = [S.res.runStart(r), S.res.runEnd(r)];
+            if numel(S.sel) > 1
+                nm = sprintf('%s (first of the %d runs selected)', nm, numel(S.sel));
+            end
+        end
+        D = stepSignals(S.prep, S.P, getSettings(), proc.step, procShow.Value, jj);
+    end
+
+    function drawProc()
+        % The rows (chosen step, what each did) and the graph. The settings
+        % typed are only tried out on the graph: Analyse uses them.
+        k = find(strcmp(STEPS(:, 1), proc.step));
+        for q = 1:size(STEPS, 1)
+            set(proc.btn(q), 'FontWeight', 'normal', 'FontColorMode', 'auto');
+        end
+        set(proc.btn(k), 'FontWeight', 'bold', 'FontColor', [0.13 0.55 0.9]);
+        sig = STEPS{k, 5};
+        if ~isequal(procShow.ItemsData, sig(:, 1)')
+            was = procShow.Value;
+            procShow.Items = sig(:, 2)';
+            procShow.ItemsData = sig(:, 1)';
+            if ismember(was, sig(:, 1))
+                procShow.Value = was;
+            end
+        end
+        set([procShow procShowLbl], 'Visible', size(sig, 1) > 1);
+        if isempty(S.res) || isempty(S.prep), return; end
+        did = stepResults(S.prep, S.P);
+        for q = 1:size(STEPS, 1)
+            proc.did(q).Text = did.(STEPS{q, 1});
+        end
+        ran = proc.run;                                          % same run: the zoom stays
+        xl = axProc.XLim;
+        zoomed = strcmp(axProc.Visible, 'on') && ~isequal(getappdata(axProc, 'whole'), xl);
+        [D, nm] = procData();
+        plotStep(axProc, D, nm);
+        setappdata(axProc, 'whole', axProc.XLim);
+        if zoomed && isequal(ran, proc.run) && ~isempty(D.before)
+            axProc.XLim = xl;
+        end
+        axProc.Interactions = [zoomInteraction('Dimensions', 'x'), panInteraction('Dimensions', 'x')];
+        X = getProc();
+        changed = any(cellfun(@(q) ~isequaln(X.(q), S.P.(q)), fieldnames(X)));
+        procNote.Text = 'The settings apply to the whole log, not just this run.';
+        procNote.FontColor = [0.5 0.5 0.5];
+        if changed
+            procNote.Text = 'Changed, preview only: press Analyse (top bar) to use the new settings on the whole log.';
+            procNote.FontColor = [0.85 0.45 0.1];
+        end
+        if ~isempty(D.before) && ~isempty(D.note)
+            procNote.Text = [D.note '. ' procNote.Text];
+        end
+    end
 end
 
 % The analysis (section 4), tables (5), plots (6), files (7) and helpers (8) are in

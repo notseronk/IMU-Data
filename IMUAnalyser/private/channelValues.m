@@ -28,6 +28,10 @@ switch key
         c = res.vG(jj) * 3.6;
         lbl = 'GNSS speed (km/h)';
         unit = 'km/h';
+    case 'gnssRaw'
+        c = res.gnssRaw(jj) * 3.6;
+        lbl = 'GNSS speed as logged (km/h)';
+        unit = 'km/h';
     case 'inv'
         c = res.vInv(jj) * 3.6;
         lbl = 'Inverter (rear wheel) speed (km/h)';

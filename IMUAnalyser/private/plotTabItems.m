@@ -5,7 +5,7 @@ function [xItems, xKeys, yItems, yKeys, yGroups] = plotTabItems(res)
 % res = [] lists every channel (no log open yet).
 if isempty(res)
     res = struct('vInv', 1, 'roll', 1, 'throttle', 1, 'brake', 1, 'steering', 1, 'vertG', 1, ...
-        'gnssSats', 1, 'gnssAcc', 1, 'gnssPdop', 1);
+        'gnssSats', 1, 'gnssAcc', 1, 'gnssPdop', 1, 'gnssRaw', 1);
 end
 [yItems, yKeys, yGroups] = trackColourItems(res);
 keep = ~strcmp(yKeys, 'tRun');                   % time belongs on the x axis

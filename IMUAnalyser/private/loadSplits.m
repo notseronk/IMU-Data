@@ -1,12 +1,16 @@
-function [seg, note, tabs, unreadable] = loadSplits(logFile)
+function [seg, note, tabs, unreadable, car, utcOffsetH] = loadSplits(logFile)
 % Read <log>.splits.json if there is one (written by writeSplitsFile)
 % tabs = the tabs saved with it (see tabsFromJson)
 % unreadable = true if there is a file but it can't be read: Save must not
 % write over it
+% car = the car's measurements saved with it (a field per row of vehicleItems), [] = none
+% utcOffsetH = the clock offset (h) saved with it, 0 = none
 seg = emptySeg();
 note = '';
 tabs = [];
 unreadable = false;
+car = [];
+utcOffsetH = 0;
 f = splitsFile(logFile);
 if ~isfile(f), return; end
 try
@@ -46,6 +50,19 @@ try
         seg.hand = [[Hd.lapStart_s]', [Hd.hand_s]'];
     end
     tabs = tabsFromJson(J);
+    if isfield(J, 'vehicle') && isstruct(J.vehicle)
+        car = struct();
+        items = vehicleItems();
+        for q = 1:size(items, 1)
+            car.(items{q, 1}) = items{q, 3};
+            if isfield(J.vehicle, items{q, 5}) && isnumeric(J.vehicle.(items{q, 5})) && isscalar(J.vehicle.(items{q, 5}))
+                car.(items{q, 1}) = J.vehicle.(items{q, 5});
+            end
+        end
+    end
+    if isfield(J, 'utcOffset_h') && isnumeric(J.utcOffset_h) && isscalar(J.utcOffset_h)
+        utcOffsetH = J.utcOffset_h;
+    end
     what = {};
     if seg.manual
         what{end + 1} = sprintf('%d runs set by hand', size(seg.runs, 1));
@@ -66,6 +83,8 @@ try
 catch err
     unreadable = true;
     seg = emptySeg();
+    car = [];
+    utcOffsetH = 0;
     tabs = [];
     note = sprintf('Could not read %s (%s): starting from one run per logged stretch', f, err.message);
 end

@@ -126,6 +126,8 @@ att.roll  = atan2d(U(:, 2), U(:, 3));                    % + = rolled right (lef
 xL = [ones(size(U, 1), 1), zeros(size(U, 1), 2)] - U(:, 1) .* U;
 xL = xL ./ vecnorm(xL, 2, 2);
 yL = cross(U, xL, 2);
+att.latGunsm = sum(f .* yL, 2) / 9.81;                   % before smoothing
+att.lonGunsm = sum(f .* xL, 2) / 9.81;
 att.latG    = movmean(sum(f .* yL, 2), nS) / 9.81;
 att.lonG    = movmean(sum(f .* xL, 2), nS) / 9.81;
 att.latGraw = movmean(f(:, 2), nS) / 9.81;

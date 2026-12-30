@@ -8,7 +8,7 @@ corner radius, apex speed, laps, runs, g-g and body roll.
   correction is built in (the Navigation Toolbox is no longer needed). Developed and
   tested on R2026b; older releases haven't been checked.
 - Keep `IMUAnalyser.m` and the `private` folder next to it together; run `IMUAnalyser`.
-- For summer tests set **Clock offset from UTC = 1**, then **Analyse**.
+- For summer tests set **Clock offset from UTC = 1** in Settings, then **Analyse**. **Save** keeps it with the log.
 
 **Opening speed.** The first time a log is opened (or re-analysed with new settings)
 its channels are read and prepared, then kept in a cache on this computer
@@ -22,7 +22,8 @@ A changed log, channel mapping or setting is prepared afresh automatically.
 sessions opened that are still where they were; click one to open it.
 
 **Top bar**: **Open…**, **Save**, **Save as…**, **Analyse**, **Settings…** (channel mapping
-found by CAN ID, speed source, lateral-g method, thresholds: see [Settings](#settings)),
+found by CAN ID, corner and lap thresholds: see [Settings](#settings)),
+**Vehicle…** (wheel radius, gearbox ratio, IMU position: see [Vehicle](#vehicle)),
 **Pop out plot** and **Export…** (the plots on the open tabs as PNG, with the Track map tab
 open each run's track map whole and on its best lap, and one Excel file
 with sheets Runs, Corners, All corner passes, Filtered corner passes (if the Corners
@@ -68,7 +69,7 @@ double-click it; drag it right or double-click it to bring the tree back.
 | Log | Calibration and data-quality checks: **read this first** |
 | Plot tabs | Your own plots, as many as you like. Start one from the **+** tab, then choose the run and x axis (time, distance or any channel) and tick one or more channels for y. The arrows beside **Lap** go to the previous or next lap and keep the zoom. The channels are in groups (speed, acceleration, cornering & attitude, driver inputs, GNSS quality) that open and close; ticking a group ticks everything in it, and channels the log doesn't have are not listed. Two units share one plot with left and right y axes, or pick *A panel per unit* for stacked plots that zoom together (always used for three or more units). Lines against time/distance, dots otherwise, unless you set the style. Each plot keeps the run it was made with, whatever is selected in the tree, and it is saved with the log. *Runs selected in the tree now* overlays those runs and keeps them; *Follow the session tree* makes the plot change with the selection. **Lap** shows the whole run, all its laps overlaid, its best lap or any one lap; with several runs, all laps or the best lap of each. Time and distance count from the start of the run, or of the lap when laps are shown. Dashed lines = lap cuts (grey = mis-cut). **Start** sets where time and distance count from for whole runs: the run's start (crop the run to move it) or reaching a speed you type; runs that never reach it are left out. **Probe** reads every curve at chosen points of the x axis (see *Probes* below). **Max/min** marks the highest and/or lowest point of each line (see *Max / min* below). Closing a plot tab discards it |
 
-**Choosing tabs.** *Overview & runs* and *Log* are always open. Open the rest from the
+**Choosing tabs.** *Overview & runs*, *Processing* (see [Processing](#processing)) and *Log* are always open. Open the rest from the
 **+** tab; close one with its ✕ (closed views keep their settings). The
 open tabs are remembered for the next start, and stored with the log by **Save** /
 **Save as…**; a log with none stored uses the tabs already open. **Export** saves the
@@ -84,7 +85,7 @@ the tree, choose *Runs selected in the tree now* under **Run**, and distance as 
   read where it is *first reached*; a dash means the run never gets there.
 - Times count from **Start**. If a run reaches a **Start** speed several times, the one
   that leads to the highest speed is used.
-- Distance is the speed chosen in Settings integrated (wheel speed by default), so wheelspin makes
+- Distance is the speed chosen in Processing integrated (wheel speed by default), so wheelspin makes
   a distance come up too early.
 - Probes are kept with the plot (Save, session, next start), drawn in its PNG, and
   exported as a sheet each. While Probe is on, clicking adds a probe instead of a data tip.
@@ -130,13 +131,12 @@ valid. The Log tab says what was missing.
 3. **Level the IMU:** while parked (GNSS speed < 0.1 m/s and gyro < 3 °/s), the
    accelerometer reads gravity, which defines "up"; the mean gyro reading is the bias.
    The gyro's zero about "up" drifts with temperature, so it is re-measured every minute
-   from the parked time within ±30 min (setting *Gyro zero tracking window*). Vertical g is the reading along "up" as it is:
+   from the parked time within ±30 min (*Correct gyro drift* in Processing). Vertical g is the reading along "up" as it is:
    gravity included (1 g parked), no smoothing or roll/pitch correction, plots only. Yaw rate = gyro about "up". The lateral axis
    is fitted to speed × yaw rate, so any mounting orientation works.
-4. **Speed** = rear wheel speed (mean of the two motor RPMs ÷ 14 × wheel radius). The
-   radius is calibrated once per log as the median of GNSS speed ÷ wheel speed on
-   straights (GNSS > 5 m/s, |yaw| < 5 °/s), unless set in Settings. GNSS speed under-reads
-   in tight hairpins. *Speed for radius / apex* in Settings can use GNSS speed instead.
+4. **Speed** = rear wheel speed (mean of the two motor RPMs ÷ gearbox ratio × wheel radius). You type
+   both in [Vehicle](#vehicle). The radius is never worked out from the data: without one, GNSS speed is used and inverter speed stays empty. GNSS speed under-reads
+   in tight hairpins. *Wheel or GNSS speed* in Processing can use GNSS speed instead.
    Where motor RPM is missing, wheel speed is empty. Only if GNSS measured the car standing
    (< 1 m/s) is the analysis speed taken as that, so a stop with the inverters off doesn't
    lose the lap's distance.
@@ -146,10 +146,10 @@ valid. The Log tab says what was missing.
    GNSS speed; where the gyro is missing, roll, pitch and corrected g are empty. Same method and thresholds as MATLAB's
    `complementaryFilter` (agrees with it to 0.04° roll and 0.0007 g RMS on the
    Jubilee dry log) but written in plain MATLAB: ~1 s instead of ~60 s per log.
-6. **Lateral/longitudinal g:** 0.3 s centred moving average (*Smoothing window*). *This
+6. **Lateral/longitudinal g:** 0.3 s centred moving average (*Smooth* in Processing). *This
    is the only smoothing on g.* The same window gives the smoothed yaw rate used for
    radius, corners and the lateral axis; lap heading uses the unsmoothed yaw rate. With
-   the three *IMU position* settings set (all 0 by default), accelerations are moved
+   the *IMU position* typed in [Vehicle](#vehicle) (all 0 by default), accelerations are moved
    from the IMU to the centre of gravity.
 7. **Radius** = speed ÷ smoothed yaw rate, kept only where yaw > 8 °/s, speed > 2 m/s,
    R < 60 m.
@@ -185,7 +185,7 @@ valid. The Log tab says what was missing.
     but the envelope (95th percentile per log-spaced radius band) uses all; track map
     drawn from GNSS position (dead reckoning only for a log without GNSS position).
 
-All thresholds are editable in **Settings**; the defaults match the August report.
+All thresholds are editable in **Processing** (steps 1-7 above) and **Settings** (corners and laps); the defaults match the August report.
 
 A session saved by a version before this rule still holds the values that version filled in:
 the app says so when it opens. Press Analyse (the MF4 is needed) to leave the gaps empty.
@@ -197,11 +197,33 @@ and driver inputs. Written to disk only when you ask:
 
 | Action | Writes |
 |---|---|
-| **Save** (MF4 open) | `<log>.splits.json` next to the log: run times, names, groups, each run's lap line, lap starts, hand lap times and the open tabs |
+| **Save** (MF4 open) | `<log>.splits.json` next to the log: run times, names, groups, each run's lap line, lap starts, hand lap times, the open tabs, the vehicle values and the clock offset |
 | **Save** (session open), **Save as → Session** | `.imusession`: the above plus settings, channel mapping and the analysed data |
 | **Save as → Cropped MF4** | a new MF4 with only the runs (data copied as logged) and its own `.splits.json` |
 | **Export…** | PNGs of the plots on the open tabs (with the Track map tab open, each run whole and its best lap) and the results spreadsheet |
-| (automatic) | the prepared-data cache in `%LOCALAPPDATA%\IMUAnalyser\cache`, and remembered tabs and panel sizes (MATLAB preferences) |
+| (automatic) | the prepared-data cache in `%LOCALAPPDATA%\IMUAnalyser\cache`, and remembered tabs, panel sizes, and the gearbox ratio and IMU position typed last (MATLAB preferences) |
+
+## Processing
+The **Processing** tab lists the steps that turn the logged signals into g, speed and radius, what each did to
+this log, and the settings of those that have one. Click a step to see its signal before (grey) and after
+(blue) on the run picked in the session tree (the first, if several are selected). **Show** picks the signal
+where a step changes more than one. Scroll to zoom, drag to move; the zoom stays while you change a setting.
+
+A new setting is only tried out on the graph until you press **Analyse**, which uses it on the whole log.
+The graph works out that one step again and leaves the steps before it as analysed. Smoothing also affects the roll/pitch
+correction a little, so its preview is close, not exact. Gyro drift shows only after Analyse.
+
+| Step | Default | Used for |
+|---|---|---|
+| 1 Clean GNSS speed | always on | GNSS speed, finding when the car is parked. To compare on a plot tab: channel *GNSS speed (as logged)* |
+| 2 Level the IMU | always on | Every g value and yaw rate |
+| 3 Correct gyro drift | 30 min (0 = off) | Yaw rate, so radius and where gyro laps are cut. Its graph is the error found, in °/s |
+| 4 Wheel or GNSS speed | wheel | Radius, apex speed, lap length, dead reckoning. Not lap time |
+| 5 Correct body roll | corrected (or static levelling only) | Lateral and longitudinal g |
+| 6 Smooth | 0.3 s (0 = off) | Lateral and longitudinal g, and the yaw rate used for corners and radius |
+| 7 Limit corner radius | 8 °/s, 2 m/s, 60 m | Where a radius is kept: lowest yaw rate, lowest speed, largest radius |
+
+**Reset steps** puts these defaults back.
 
 ## Settings
 **Settings…** opens them; changing one and pressing **Analyse** re-analyses the log.
@@ -209,22 +231,26 @@ The defaults match the August 2025 report.
 
 | Setting | Default | Used for |
 |---|---|---|
-| Speed for radius / apex | Rear wheel speed (motor RPM) | Speed for radius, apex speed and dead reckoning (or GNSS ground speed) |
-| Lateral g | Roll/pitch corrected | Step 5 (or static levelling only) |
-| Smoothing window | 0.3 s | Lateral/longitudinal g and the smoothed yaw rate |
-| Min yaw rate for radius / Min speed for radius / Max radius kept | 8 °/s / 2 m/s / 60 m | Where a radius is kept |
 | Yaw rate that defines a corner / Min corner duration / Min corner peak lateral g | 12 °/s / 0.5 s / 0.3 g | Corner detection |
 | Hairpin radius from / to | 3 / 5 m | Hairpins highlighted on Apex speed |
 | Lap must close within (at least / % of lap length) | 5 m / 4 % | Mis-cut gyro laps |
 | Lap line laps: length within (% of median) / Lap line: shortest lap | 10 % / 4 s | Mis-cut lap-line laps; crossings closer together are ignored |
 | Skidpad: yaw rate that counts as circling / circles in a row, each way | 15 °/s / 1.5 | Skidpad detection |
 | Corner match tolerance (fraction of lap) | 0.08 | Naming corners on each lap |
-| Gearbox ratio (motor:wheel) | 14 | Wheel speed from motor RPM |
-| Wheel radius | NaN (calibrate vs GNSS) | Wheel speed |
 | GNSS speed to m/s | NaN (auto) | GNSS speed units |
-| Clock offset from UTC | 0 h (1 in BST) | Times of day |
-| Gyro zero tracking window | 30 min (0 = off) | Gyro zero drift |
-| IMU position ahead of / left of / above CoG | 0 / 0 / 0 m | Moving accelerations to the CoG (all 0 = off) |
+| Clock offset from UTC | 0 h (1 in BST) | Times of day. Kept with each log |
+
+## Vehicle
+**Vehicle…** holds measurements of the car that the log can't tell. It opens by itself the first time you
+analyse a log that has none saved, and **Save** keeps them with that log.
+
+| Value | Starts as | Used for |
+|---|---|---|
+| Wheel radius, with tyre | blank | Wheel speed. Axle centre to the ground, car on its wheels. Blank (or Cancel) = GNSS speed is used, inverter speed stays empty |
+| Gearbox ratio (motor:wheel) | the last one typed, or 14 | Wheel speed from motor RPM |
+| IMU position ahead of / left of / above CoG | the last ones typed, or 0 | Moving accelerations to the CoG (all 0 = off) |
+
+One set of values per log, for all its runs. To add one, see `vehicleItems.m`.
 
 ## Validation
 | Check | Result |
@@ -257,7 +283,7 @@ lists the rules that keep the app's state consistent. Line numbers change, so
 search for the function names.
 
 **The pieces.** `IMUAnalyser.m` builds the window (section 2) and holds every
-callback as a nested function (section 3, in numbered parts 3.1-3.19), so they all
+callback as a nested function (section 3, in numbered parts 3.1-3.20), so they all
 share its variables. Everything else is in `private/`, one function per file, with
 no UI code in the analysis. The analysis runs in two halves:
 - `imuPrepare` (slow, seconds to a minute): reads nothing itself; it takes the raw
@@ -274,7 +300,8 @@ no UI code in the analysis. The analysis runs in two halves:
 2. `detectGroups` finds which channel group holds each role in `ROLES` (by CAN ID)
    and fills the Channel mapping table (cached too: reading every group is slow).
 3. If every required channel was found, `onAnalyse` runs: it reads the settings
-   into `P` (`getSettings`, checked by `settingsProblems`), then either loads
+   and the vehicle values into `P` (`getSettings`, checked by `settingsProblems`; `askVehicle` opens the
+   Vehicle window first if the log has none), then either loads
    `S.prep` from the cache or reads each role with `readRole` into `sig` and calls
    `imuPrepare(sig, P)`.
 4. `runSegment(selT)` calls `imuSegment(S.prep, S.seg, S.P)` to get `S.res`, copies
@@ -323,5 +350,6 @@ of section 1, the others at the end of section 2.
 - After an edit, mark the log unsaved with `setDirty(true)` (`commitEdit` does).
 - A tool that is open when something else happens is closed first
   (`if ~isempty(tool.kind), endTool(''); end`).
-- New thresholds go in `SETTINGS` (section 1) so they appear in the Settings
+- A setting of a processing step goes in `PROCESSING` and `STEPS` (section 1), its graph in `stepSignals.m`.
+- Other new thresholds go in `SETTINGS` (section 1) so they appear in the Settings
   window and reach the analysis as `P.<key>`.

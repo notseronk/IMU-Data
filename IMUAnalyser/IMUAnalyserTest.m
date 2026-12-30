@@ -14,17 +14,18 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
 
     properties (TestParameter)
         % file: the log, in the data folder; splits: its runs, in testData
-        % (a name with no file there = one run per logged stretch)
+        % (a name with no file there = one run per logged stretch); radius: the
+        % wheel radius (m) the numbers were made with, whatever is saved with the log
         logCase = struct( ...
-            'bicester', struct('file', 'Bicester motion data/2026_12_08_Bicester_Motion_Track_Day_Decoded.mf4', 'splits', 'bicester', ...
+            'bicester', struct('file', 'Bicester motion data/2026_12_08_Bicester_Motion_Track_Day_Decoded.mf4', 'splits', 'bicester', 'radius', 0.222399490367708, ...
                 'expected', struct('runs', 14, 'laps', 58, 'validLaps', 56, 'cornerPasses', 693, ...
                     'bestLap_s', 6.19095, 'meanLap_s', 37.2344116, 'gripCeiling_g', 1.08549951, 'meanPeak_g', 0.82014623, ...
                     'meanRadius_m', 17.0050897, 'meanApex_kmh', 37.0077888, 'rollGradient', 2.71879712)), ...
-            'jubileeDry', struct('file', 'Jubliee 2026 data/15.11.26 Dry Test data/Jubilee 16.11.26 DryCombined.mf4', 'splits', 'dry', ...
+            'jubileeDry', struct('file', 'Jubliee 2026 data/15.11.26 Dry Test data/Jubilee 16.11.26 DryCombined.mf4', 'splits', 'dry', 'radius', 0.222038333814492, ...
                 'expected', struct('runs', 8, 'laps', 185, 'validLaps', 173, 'cornerPasses', 1174, ...
                     'bestLap_s', 15.0223, 'meanLap_s', 20.3044379, 'gripCeiling_g', 0.753557642, 'meanPeak_g', 0.580796054, ...
                     'meanRadius_m', 8.93666163, 'meanApex_kmh', 22.1698149, 'rollGradient', 1.29190624)), ...
-            'jubileeWet', struct('file', 'Jubliee 2026 data/15.11.26 Wet Test data/Jubilee 16.11.26 WetCombined.mf4', 'splits', 'wet', ...
+            'jubileeWet', struct('file', 'Jubliee 2026 data/15.11.26 Wet Test data/Jubilee 16.11.26 WetCombined.mf4', 'splits', 'wet', 'radius', 0.257371845477063, ...
                 'expected', struct('runs', 3, 'laps', 117, 'validLaps', 112, 'cornerPasses', 720, ...
                     'bestLap_s', 15.7023, 'meanLap_s', 18.9294643, 'gripCeiling_g', 0.754176759, 'meanPeak_g', 0.653449198, ...
                     'meanRadius_m', 7.96172117, 'meanApex_kmh', 23.0449562, 'rollGradient', 1.640321)))
@@ -36,7 +37,7 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             logFile = fullfile(here, '..', 'data', logCase.file);
             testCase.assumeTrue(isfile(logFile), ['Log not on this computer: ' logCase.file]);
 
-            A = openInApp(testCase, logFile);
+            A = openInApp(testCase, logFile, logCase.radius);
             testCase.assertNotEmpty(A.res, 'The app did not analyse the log');
             seg = loadSplits(fullfile(here, 'testData', [logCase.splits '.mf4']));
             actual = keyNumbers(imuSegment(A.prep, seg, A.P));
@@ -123,6 +124,7 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             testCase.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture('LOCALAPPDATA', tmp.Folder));
             keepRecent(testCase);
             setpref('IMUAnalyser', 'recent', {'C:/gone/x.mf4', src});
+            typeVehicle(testCase, 0.25);
             first = openApp(testCase);
             pushButton(first, 'Jubilee 16.11.26 WetCombined.mf4');
             A = readApp(first);
@@ -136,11 +138,9 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             B = readApp(again);
             testCase.verifyEqual(keyNumbers(B.res), keyNumbers(A.res));
 
-            tbl = findall(again, 'Type', 'uitable');
-            tbl = tbl(arrayfun(@(q) isequal(q.ColumnName(:), {'Setting'; 'Value'; 'Unit'}), tbl));
-            row = strcmp(tbl.Data(:, 1), 'Smoothing window');
-            testCase.assertEqual(nnz(row), 1);
-            tbl.Data{row, 2} = 0.6;
+            box = findall(again, 'Type', 'uispinner', 'Tag', 'smoothS');     % on the Processing tab
+            testCase.assertNumElements(box, 1);
+            box.Value = 0.6;
             pushButton(again, 'Analyse');
             C = readApp(again);
             testCase.verifyNotEqual(C.res.latG, A.res.latG);
@@ -189,12 +189,57 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             seg.runLine = NaN(3, 4);
             res.clockOK = false;
             res.clockOff = 0;
-            writeSplitsFile(splitsFile(logFile), seg, 1:3, res, res.t, [], [], {});
-            [got, ~, ~, unreadable] = loadSplits(logFile);
+            writeSplitsFile(splitsFile(logFile), seg, 1:3, res, res.t, [], [], {}, [], 0);
+            [got, ~, ~, unreadable, car, clock] = loadSplits(logFile);
+            testCase.verifyEmpty(car);                          % none typed: asked again next time
+            testCase.verifyEqual(clock, 0);
             testCase.verifyFalse(unreadable);
             testCase.verifyEqual(got.runName, seg.runName);
             testCase.verifyEqual(got.runs, seg.runs, 'AbsTol', 1e-6);
             testCase.verifyNumElements(dir(fullfile(d, '*.part')), 0);
+        end
+
+        function vehicleValuesAreKeptWithTheLog(testCase)
+            d = tempname;
+            mkdir(d);
+            testCase.addTeardown(@() rmdir(d, 's'));
+            f = splitsFile(fullfile(d, 'a.mf4'));
+            res = threeRuns();
+            res.clockOK = false;
+            res.clockOff = 0;
+            for radius = [0.231 NaN]                            % NaN: left blank
+                car = struct('wheelRadius', radius, 'gearbox', 13.5, 'imuFwd', -0.2, 'imuLeft', 0.05, 'imuUp', 0.1);
+                writeSplitsFile(f, emptySeg(), [], res, res.t, [], [], {}, car, 1);
+                [~, ~, ~, ~, got, clock] = loadSplits(fullfile(d, 'a.mf4'));
+                testCase.verifyEqual(got, car);
+                testCase.verifyEqual(clock, 1);
+            end
+        end
+
+        function impossibleVehicleValuesAreRefused(testCase)
+            P = struct();
+            for k = {'smoothS', 'yawMinRadius', 'vMin', 'yawMinCorner', 'cornerMinS', 'cornerMinG', 'hairpinMin', 'lapCloseMax', ...
+                    'lapClosePct', 'lapLenPct', 'lapMinS', 'skidYaw', 'skidTurns', 'cornerMatchFrac', 'gyroBiasWinMin', 'utcOffsetH'}
+                P.(k{1}) = 1;
+            end
+            P.hairpinMax = 5;  P.rMax = 60;  P.gnssSpeedScale = NaN;
+            P.wheelRadius = NaN;  P.gearbox = 14;  P.imuFwd = 0;  P.imuLeft = 0;  P.imuUp = 0;
+            testCase.verifyEmpty(settingsProblems(P));
+            for bad = {'wheelRadius', 222; 'wheelRadius', 0; 'gearbox', 0; 'gearbox', NaN; 'imuFwd', 300; 'imuUp', NaN; 'imuLeft', Inf}'
+                Q = P;
+                Q.(bad{1}) = bad{2};
+                msg = settingsProblems(Q);
+                testCase.verifyEqual(msg(:, 1), bad(1));
+            end
+        end
+
+        function sessionOfTheFirstVersionGetsTheNewFields(testCase)
+            seg = rmfield(emptySeg(), {'lapStarts', 'runLine'});
+            seg.runs = [0 10; 20 30];
+            got = upgradeSeg(seg);
+            testCase.verifyEqual(sort(fieldnames(got)), sort(fieldnames(emptySeg())));
+            testCase.verifyEqual(got.runs, seg.runs);
+            testCase.verifyEqual(got.runLine, NaN(2, 4));
         end
 
         function croppedCopyCannotReplaceItsLog(testCase)
@@ -242,14 +287,44 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             vG(t > 15 & t < 20) = 0;
             tr = [0:0.02:10, 20:0.02:30]';
             rpm = struct('t', tr, 'd', 5000 * ones(size(tr)));
-            P = struct('gearbox', 14, 'wheelRadius', NaN, 'speedSource', 'wheel');
+            P = struct('gearbox', 14, 'wheelRadius', 0.2, 'speedSource', 'wheel');
 
-            [v, ~, vInv] = vehicleSpeed(struct('invL', rpm, 'invR', rpm), t, vG, zeros(size(t)), P);
+            [v, ~, vInv] = vehicleSpeed(struct('invL', rpm, 'invR', rpm), t, vG, P);
 
             testCase.verifyTrue(all(isnan(vInv(t > 10.01 & t < 19.99))));
             testCase.verifyTrue(all(isnan(v(t > 10.01 & t < 14.99))));
             testCase.verifyEqual(v(t > 15.01 & t < 19.99), zeros(nnz(t > 15.01 & t < 19.99), 1));
             testCase.verifyEqual(v(t < 9.99), vInv(t < 9.99));
+        end
+
+        function wheelRadiusIsTheOneTyped(testCase)
+            % Never worked out: with none typed there is no wheel speed
+            t = (0:0.01:10)';
+            vG = 10 * ones(size(t));
+            rpm = struct('t', t, 'd', 5000 * ones(size(t)));
+            sig = struct('invL', rpm, 'invR', rpm);
+            P = struct('gearbox', 14, 'wheelRadius', 0.23, 'speedSource', 'wheel');
+
+            [v, ~, vInv] = vehicleSpeed(sig, t, vG, P);
+            testCase.verifyEqual(vInv, 5000 / 14 * 2 * pi / 60 * 0.23 * ones(size(t)), 'RelTol', 1e-12);
+            testCase.verifyEqual(v, vInv);
+
+            P.wheelRadius = NaN;
+            [v, ~, vInv] = vehicleSpeed(sig, t, vG, P);
+            testCase.verifyTrue(all(isnan(vInv)));
+            testCase.verifyEqual(v, vG);
+        end
+
+        function onlyRealTimesOfDayAreRead(testCase)
+            res = struct('clockOK', true, 'clockOff', 36000);
+            testCase.verifyEqual(parseClock(res, '10:05:30.5'), 330.5);
+            testCase.verifyEqual(parseClock(res, '10:05'), 300);
+            for bad = {'10:99:00', '10:00:60', '24:00:00', 'abc', ''}
+                testCase.verifyEqual(parseClock(res, bad{1}), NaN);
+            end
+            res.clockOK = false;
+            testCase.verifyEqual(parseClock(res, '12.5 s'), 12.5);
+            testCase.verifyEqual(parseClock(res, '5i'), NaN);
         end
 
         function gnssSpeedWithoutAFixOrInAGlitchIsRemoved(testCase)
@@ -304,6 +379,65 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
             testCase.verifyEqual(T.('Distance (m)'), 50 / 3, 'AbsTol', 0.05);
         end
 
+        function gnssSpeedAsLoggedKeepsEverything(testCase)
+            t = (0:0.1:20)';
+            v = 10 + 0 * t;
+            v(100) = 30;                                        % a false reading
+            sig.spd = struct('t', t, 'd', v);
+            [vG, ~, raw, did] = gnssSpeed(sig, t, struct('gnssSpeedScale', 1));
+            testCase.verifyEqual(raw, v);
+            testCase.verifyEqual(vG, 10 + 0 * t, 'AbsTol', 1e-9);
+            testCase.verifyEqual(did, struct('glitches', 1, 'noFix', 0));
+        end
+
+        function stepGraphsShowBeforeAndAfter(testCase)
+            % The preview of each processing step, with settings not analysed yet
+            n = 1000;
+            t = (0:n - 1)' / 100;
+            t(501:end) = t(501:end) + 60;                       % the logger was off
+            one = ones(n, 1);
+            prep = struct('t', t, 'fs', 100, 'v', 10 * one, 'vG', 9 * one, 'vInv', 10 * one, 'gnssRaw', 8 * one, 'yaw', 20 * one, ...
+                'yawS', 20 * one, 'latGunsm', sin(t * 40), 'lonGunsm', cos(t * 40), 'latG', 0.5 * one, 'latGraw', 0.6 * one, 'lonG', 0.1 * one, ...
+                'lonGstatic', 0.2 * one, 'gyroDrift', 0 * one, 'roll', one, 'R', 28 * one, ...
+                'did', struct('glitches', 2, 'noFix', 0, 'parkedS', 5, 'gravity', 9.8, 'driftSteady', true));
+            used = struct('smoothS', 0.3, 'yawMinRadius', 8, 'vMin', 2, 'rMax', 60, 'gyroBiasWinMin', 30, 'speedSource', 'wheel', ...
+                'attitude', 'corr', 'wheelRadius', 0.2);
+            jj = (1:n)';
+            P = used;
+            P.smoothS = 0.1;
+            D = stepSignals(prep, used, P, 'smooth', 'lat', jj);
+            testCase.verifyEqual(D.before, prep.latGunsm);
+            testCase.verifyEqual(D.after, movmean(prep.latGunsm, 10));
+            P.smoothS = 0;
+            D = stepSignals(prep, used, P, 'smooth', 'lon', jj);
+            testCase.verifyEqual(D.after, prep.lonGunsm);
+            D = stepSignals(prep, used, P, 'speed', 'v', jj);
+            testCase.verifyEqual([D.before(1), D.after(1)], [9 10] * 3.6, 'AbsTol', 1e-9);
+            P.speedSource = 'gnss';
+            D = stepSignals(prep, used, P, 'speed', 'v', jj);
+            testCase.verifyEqual([D.before(1), D.after(1)], [10 9] * 3.6, 'AbsTol', 1e-9);
+            P.rMax = 20;                                        % the radius is 28.6 m
+            D = stepSignals(prep, used, P, 'radius', 'r', jj);
+            testCase.verifyEqual(D.before(1), 10 / deg2rad(20), 'AbsTol', 1e-9);
+            testCase.verifyTrue(all(isnan(D.after)));
+            D = stepSignals(prep, used, P, 'drift', 'yaw', jj);
+            testCase.verifyEmpty(D.before);                     % nothing was corrected: no graph made up
+            txt = stepResults(prep, used);
+            testCase.verifyEqual(txt.drift, 'Already steady: nothing changed');
+            testCase.verifyEqual(txt.smooth, 'Average of 30 samples');
+
+            old = stepSignals(rmfield(prep, 'did'), used, P, 'smooth', 'lat', jj);     % a session of an older version
+            testCase.verifyEmpty(old.before);
+            testCase.verifyNotEmpty(old.note);
+
+            f = figure('Visible', 'off');
+            testCase.addTeardown(@() delete(f));
+            ax = axes(f);
+            plotStep(ax, stepSignals(prep, used, used, 'gnss', 'v', jj), 'Run 1');
+            L = findall(ax, 'Type', 'line');
+            testCase.verifyEqual(nnz(isnan(L(1).YData)), 1);    % the line is broken where the logger was off
+        end
+
         function gnssQualityHoldsTheLastValue(testCase)
             % Values at 0, 0.5 and 5 s: held, but not across the 4.5 s gap; mm become m
             t = [0; 0.4; 0.6; 3; 5; 6];
@@ -341,8 +475,8 @@ classdef IMUAnalyserTest < matlab.unittest.TestCase
     end
 end
 
-function A = openInApp(testCase, logFile)
-% Open the log in the app, with an empty cache, and take out its analysis:
+function A = openInApp(testCase, logFile, radius)
+% Open the log in the app, with an empty cache and this wheel radius (m), and take out its analysis:
 % res, prep and P. The window, cache folder and remembered tabs are put back
 % as they were afterwards.
 tmp = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
@@ -350,6 +484,7 @@ testCase.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture('LOCAL
 keepRecent(testCase);
 tabs = getpref('IMUAnalyser', 'tabs', '{}');
 testCase.addTeardown(@() setpref('IMUAnalyser', 'tabs', tabs));
+typeVehicle(testCase, radius);
 before = findall(groot, 'Type', 'figure');
 IMUAnalyser(logFile);
 fig = findall(groot, 'Type', 'figure');
@@ -358,6 +493,27 @@ testCase.addTeardown(@() delete(fig));
 app = fig(arrayfun(@(f) isappdata(f, 'getAnalysis'), fig));
 getAnalysis = getappdata(app, 'getAnalysis');
 A = getAnalysis();
+if A.P.wheelRadius ~= radius || A.P.gearbox ~= 14 || any([A.P.imuFwd A.P.imuLeft A.P.imuUp])      % others are saved with the log
+    b = findall(app, 'Type', 'uibutton', 'Text', 'Vehicle...');
+    b.ButtonPushedFcn(b, []);
+    A = getAnalysis();
+end
+end
+
+function typeVehicle(testCase, radius)
+% Type this wheel radius (m) in the Vehicle window when it opens. What the user
+% typed last (the start for a new log) is put back afterwards.
+had = ispref('IMUAnalyser', 'vehicle');
+last = getpref('IMUAnalyser', 'vehicle', struct());
+if had
+    testCase.addTeardown(@() setpref('IMUAnalyser', 'vehicle', last));
+else
+    testCase.addTeardown(@() rmpref('IMUAnalyser', 'vehicle'));
+end
+testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(fileparts(mfilename('fullpath')), 'tests', 'stubs')));
+t = answerVehicle(radius);
+testCase.addTeardown(@() delete(t));
+testCase.addTeardown(@() stop(t));
 end
 
 function fig = openApp(testCase)

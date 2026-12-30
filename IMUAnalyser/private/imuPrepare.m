@@ -19,7 +19,7 @@ notes = {};    % lines for the Log tab
 % Step 0: put everything on the IMU's 100 Hz clock; clean the GNSS speed
 [t, acc, gyro, fs, msg]      = imuTimebase(sig);
 notes = [notes, msg];
-[vGnss, msg]                 = gnssSpeed(sig, t, P);
+[vGnss, msg, gnssRaw, did]   = gnssSpeed(sig, t, P);
 notes = [notes, msg];
 [clockOff, clockOK, msg]     = gnssClock(sig, P);
 notes = [notes, msg];
@@ -27,8 +27,13 @@ notes = [notes, msg];
 % Step 1: which way is up, gyro bias, yaw rate, and the car's lateral axis
 [acc, up, gyroBias, still, msg] = levelImu(acc, gyro, vGnss);
 notes = [notes, msg];
+did.parkedS = nnz(still) / fs;
+did.gravity = norm(mean(acc(still, :), 1));
+gyroAsRead = gyro;
 [gyro, msg]                  = trackGyroZero(t, gyro, up, gyroBias, still, fs, P);
 notes = [notes, msg];
+gyroDrift = (gyroAsRead - gyro) * up';    % what was taken off the yaw rate, deg/s
+did.driftSteady = ~isempty(msg);
 vertG = acc * up' / 9.81;                 % vertical g as measured: gravity included (1 g parked), not smoothed or corrected
 yaw = (gyro - gyroBias) * up';            % yaw rate, deg/s, + = anticlockwise seen from above
 nSmooth = max(1, round(P.smoothS * fs));  % smoothing window in samples
@@ -42,7 +47,7 @@ notes = [notes, msg];
 latG = movmean(acc * latAxis', nSmooth) / 9.81;   % lateral g, + = towards inside of a left turn
 
 % Step 2: vehicle speed, then (optionally) correct lateral g for body roll/pitch
-[v, speedTxt, vInv, msg]     = vehicleSpeed(sig, t, vGnss, yawS, P);
+[v, speedTxt, vInv, msg]     = vehicleSpeed(sig, t, vGnss, P);
 notes = [notes, msg];
 vAid = v;                                 % steadies the roll/pitch filter only: GNSS speed where wheel speed is missing
 vAid(isnan(v)) = vGnss(isnan(v));
@@ -71,5 +76,7 @@ prep = struct('t', t, 'v', v, 'vG', vGnss, 'vInv', vInv, 'yaw', yaw, 'yawS', yaw
     'clockOff', clockOff, 'clockOK', clockOK, 'fs', fs, 'posX', pos.x, 'posY', pos.y, 'posOrigin', pos.origin, ...
     'throttle', thr, 'brake', brk, 'steering', str, 'vertG', vertG, ...
     'gnssSats', sats, 'gnssAcc', hAcc, 'gnssPdop', pdop, ...
+    'gnssRaw', gnssRaw, 'gyroDrift', gyroDrift, 'latGunsm', att.latGunsm, 'lonGunsm', att.lonGunsm, ...   % for the Processing tab
+    'lonGstatic', att.lonGstatic, 'did', did, ...
     'log', {notes(:)});
 end

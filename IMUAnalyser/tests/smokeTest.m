@@ -76,6 +76,7 @@ restore = onCleanup(@() putBack(here, oldDir, oldEnv, oldPrefs, before));
 fid = fopen(fullfile(outDir, 'steps.txt'), 'w');
 closeLog = onCleanup(@() fclose(fid));
 
+answerVehicle(0.222399490367708);       % wheel radius (m): what versions before it was typed worked out (putBack deletes the timer)
 cd(appDir);
 clear functions                         %#ok<CLFUNC> another copy of the app run earlier in this session must not linger
 IMUAnalyser(logFile);
@@ -136,6 +137,7 @@ if isfile(fullfile(appDir, 'private', 'peakPoints.m'))      % (not in versions b
 end
 if isfolder(fullfile(appDir, 'private', 'icons'))           % (not in versions before the top bar)
     step('top bar and tab buttons', @topBar);
+    step('processing tab', @processing);
 end
 step('export', @export);          % last: its message stays open and blocks clicks
 copyfile(fullfile(work, 'log', 'bicester.splits.json'), fullfile(outDir, 'saved.splits.json'));
@@ -340,12 +342,42 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         pick(2);
     end
 
+    function processing()
+        % Each step's graph; a new smoothing window is only used by Analyse, which stays on the tab
+        box = findall(fig, 'Type', 'uispinner', 'Tag', 'smoothS');
+        if isempty(box), return; end           % (not in versions before the Processing tab)
+        tb = ancestor(box, 'uitab');
+        tg = tb.Parent;
+        tg.SelectedTab = tb;  tg.SelectionChangedFcn(tg, []);  drawnow;
+        b = findall(tb, 'Type', 'uibutton');
+        b = b(~cellfun(@isempty, regexp({b.Text}, '^[1-7]  ')));
+        assert(numel(b) == 7, 'Not 7 steps');
+        for q = 1:7
+            b(q).ButtonPushedFcn(b(q), []);  drawnow;
+        end
+        was = getA();
+        for val = [0.5 was.P.smoothS]
+            box.Value = val;  box.ValueChangedFcn(box, []);  drawnow;
+            press('Analyse');  drawnow;
+            assert(tg.SelectedTab == tb && getA().P.smoothS == val, 'Analyse did not use the new smoothing window');
+        end
+        assert(isequaln(getA().res.latG, was.res.latG), 'Going back to the old smoothing gave other results');
+        tg.SelectedTab = tg.Children(1);  tg.SelectionChangedFcn(tg, []);
+        pick(2);
+    end
+
     function topBar()
-        % Settings and Pop out plot; the coloured line follows the tab; the tab's own x closes it
+        % Settings, Vehicle and Pop out plot; the coloured line follows the tab; the tab's own x closes it
         press('Settings...');  drawnow;
         w = findall(groot, 'Type', 'figure', 'Name', 'IMU Analyser - Settings');
         assert(any(arrayfun(@(q) strcmp(q.Visible, 'on'), w)), 'Settings did not open');
         set(w, 'Visible', 'off');
+        v = findall(fig, 'Type', 'uibutton', 'Text', 'Vehicle...');
+        if ~isempty(v)                         % (not in versions before the Vehicle window)
+            was = getA().P;
+            press('Vehicle...');  drawnow;     % answered by answerVehicle: the same values again
+            assert(isequaln(getA().P, was), 'The Vehicle window changed values that were not');
+        end
         press('Speed vs time');  drawnow;
         tg = findall(fig, 'Type', 'uitabgroup');
         [~, k] = max(arrayfun(@(g) numel(g.Children), tg));
