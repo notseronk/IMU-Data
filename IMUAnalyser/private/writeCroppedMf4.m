@@ -8,6 +8,7 @@ function [nWritten, skipped, cancelled] = writeCroppedMf4(src, out, CG, runs, pr
 % to cancel, which deletes the part-written file.
 % nWritten: groups written. skipped: groups that could not be copied, as
 % 'name (reason)'. cancelled: true if progress asked to stop.
+assert(~sameFile(src, out), 'the cropped copy can''t replace the log it is made from');
 nWritten = 0;
 skipped = {};
 cancelled = false;

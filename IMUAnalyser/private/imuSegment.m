@@ -99,7 +99,7 @@ end
 missed = find(isfinite(lineXY(:, 1)))';
 missed = missed(~ismember(missed, laps(laps(:, LAP.src) >= 2, LAP.run)));
 if ~isempty(missed)
-    notes{end + 1} = sprintf('Lap line not crossed twice in %s: laps cut from the gyro heading instead', ...
+    notes{end + 1} = sprintf('Lap line not crossed twice in %s (or GNSS position missing for over 10 %% of it): laps cut from the gyro heading instead', ...
         strjoin(runName(missed), ', '));
 end
 skid = laps(:, LAP.src) >= 3;
@@ -115,9 +115,14 @@ end
 
 % Step 5: corners, named T1, T2... by matching each lap against the run's best lap
 % (a run with no valid lap: by where on track each apex is)
-corners = findCorners(yawS, v, R, latG, runSel, lapOf, fs, P);
+corners = findCorners(t, yawS, v, R, latG, runSel, lapOf, fs, P);
 bestLap = pickBestLaps(laps, lapValid, nRuns);
 corners = nameCorners(corners, laps, lapValid, bestLap, lapFrac, prep.posX, prep.posY, P);
+if ~isempty(corners)
+    [~, CRN] = columnIndex();
+    notes{end + 1} = sprintf('Corner passes: %d, of which %d have no name (not on a lap, or no clear match to the best lap)', ...
+        size(corners, 1), nnz(corners(:, CRN.turn) == 0));
+end
 
 % Step 6: roll gradient and grip envelope
 inRunMoving = runSel > 0 & vGnss > 3;
@@ -146,6 +151,7 @@ notes = [prep.log(:); notes(:)];
 %            (NaN where not logged)
 %   gnssSats satellites used                 gnssAcc receiver's own accuracy estimate (m; see gnssQuality)
 %   gnssPdop PDOP (lower = better)           (all three NaN where not logged)
+%   gnssRaw  GNSS speed as logged (m/s): nothing removed or smoothed; plots only
 %   vertG    vertical g at the IMU as measured (gravity included, so 1 = parked; not
 %            smoothed, not corrected for roll/pitch or moved to the CoG)
 % Runs:   runStart, runEnd (sample index), runName, bestLap (lap number per run, 0 = none),
@@ -158,7 +164,7 @@ notes = [prep.log(:); notes(:)];
 % Envelope: sampIdx (10 Hz cornering samples), Rs / gS (their radius and |lat g|),
 %           envR / envG (95th-percentile curve), gCeiling (g)
 % Other:  fs (Hz), clockOff / clockOK (logger time -> time of day), log, attTxt, rollGrad
-for q = {'throttle', 'brake', 'steering', 'vertG', 'gnssSats', 'gnssAcc', 'gnssPdop'}             % a session saved before these were read hasn't got them
+for q = {'throttle', 'brake', 'steering', 'vertG', 'gnssSats', 'gnssAcc', 'gnssPdop', 'gnssRaw'}             % a session saved before these were read hasn't got them
     if ~isfield(prep, q{1})
         prep.(q{1}) = NaN(numel(t), 1);
     end
@@ -173,5 +179,5 @@ res = struct('t', t, 'v', v, 'vG', vGnss, 'vInv', prep.vInv, 'yaw', yaw, 'latG',
     'lonG', prep.lonG, 'roll', prep.roll, 'pitch', prep.pitch, 'latGraw', prep.latGraw, 'attTxt', prep.attTxt, ...
     'rollGrad', rollGrad, 'fs', fs, 'posX', prep.posX, 'posY', prep.posY, 'posOrigin', prep.posOrigin, ...
     'throttle', prep.throttle, 'brake', prep.brake, 'steering', prep.steering, 'vertG', prep.vertG, ...
-    'gnssSats', prep.gnssSats, 'gnssAcc', prep.gnssAcc, 'gnssPdop', prep.gnssPdop);
+    'gnssSats', prep.gnssSats, 'gnssAcc', prep.gnssAcc, 'gnssPdop', prep.gnssPdop, 'gnssRaw', prep.gnssRaw);
 end

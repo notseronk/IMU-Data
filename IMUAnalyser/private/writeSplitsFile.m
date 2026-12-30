@@ -1,11 +1,13 @@
-function writeSplitsFile(fname, seg, rr, res, prepT, handKey, handVal, openTabs)
+function writeSplitsFile(fname, seg, rr, res, prepT, handKey, handVal, openTabs, car, utcOffsetH)
 % Write <log>.splits.json (read back by loadSplits) for runs rr (rows of
 % seg.runs): run times (logger clock, s), names, split groups, lap lines,
-% lap starts, hand lap times and the open tabs.
+% lap starts, hand lap times, the open tabs, the car's measurements
+% (car: a field per row of vehicleItems, [] = none typed) and the clock offset (h).
 % res: the analysis (for the clock times shown next to the run times).
 % prepT, handKey, handVal: the clock and the hand lap times as the app keeps
 % them (handKey = sample where the lap starts). openTabs: from the app.
-% Errors if the file can't be written.
+% Written to a temporary file first, so a failed save leaves the old one as it
+% was. Errors if the file can't be written.
 R = seg.runs(rr, :);
 names = seg.runName(rr);
 grp = seg.group(rr);
@@ -41,14 +43,35 @@ if ~isempty(handKey)
         hand = num2cell(struct('lapStart_s', num2cell(th(keep)), 'hand_s', num2cell(handVal(keep)')));
     end
 end
+vehicle = {};
+if ~isempty(car)
+    vehicle = struct();
+    items = vehicleItems();
+    for q = 1:size(items, 1)
+        vehicle.(items{q, 5}) = car.(items{q, 1});             % a blank wheel radius (NaN) is written as null
+    end
+end
 logName = regexprep(fname, '\.splits\.json$', '');
 [~, base] = fileparts(logName);
 out = struct('log', [base '.mf4'], 'note', ['Written by IMUAnalyser. Times are seconds on the logger clock; ', ...
     'start/finish are for reading only. Delete this file to start again from one run per logged stretch.'], ...
     'runsSetByHand', seg.manual || numel(rr) < size(seg.runs, 1), 'runs', {runs}, ...
-    'lapStarts_s', {num2cell(seg.lapStarts(:)')}, 'handLapTimes', {hand}, 'openTabs', {openTabs});
-fid = fopen(fname, 'w', 'n', 'UTF-8');
+    'lapStarts_s', {num2cell(seg.lapStarts(:)')}, 'handLapTimes', {hand}, 'openTabs', {openTabs}, ...
+    'vehicle', {vehicle}, 'utcOffset_h', utcOffsetH);
+txt = unicode2native(jsonencode(out, 'PrettyPrint', true), 'UTF-8');
+part = [fname '.part'];
+fid = fopen(part, 'w');
 assert(fid > 0, 'can''t open the file for writing');
-c = onCleanup(@() fclose(fid));
-fprintf(fid, '%s', jsonencode(out, 'PrettyPrint', true));
+n = fwrite(fid, txt, 'uint8');
+bad = fclose(fid) ~= 0 || n ~= numel(txt);
+if ~bad
+    [ok, why] = movefile(part, fname, 'f');
+end
+if bad || ~ok
+    if bad
+        why = 'the disk may be full';
+    end
+    delete(part);
+    error('%s', why);
+end
 end

@@ -1,8 +1,8 @@
 function [pos, notes] = gnssPosition(sig, t)
 % GNSS position on the IMU clock as x (east) and y (north) in metres from
 % the log's median position (pos.origin = [lat lon]). NaN where there is no
-% fix: the CSG10 logs 0, 0 before its first fix, and gaps of more than 1 s
-% are left empty rather than joined with a straight line. Used for the
+% fix: the CSG10 logs 0, 0 before its first fix, and gaps of more than
+% maxGap are left empty rather than joined with a straight line. Used for the
 % Overview map, the lap line and the Track map tab (whole runs and single
 % laps; dead reckoning from wheel speed + gyro is only the fallback for a log
 % without GNSS position). Between fixes the position is linear; it is not
@@ -33,7 +33,7 @@ pos.origin = [median(lat), median(lon)];
 xy = latLonToXY([lat lon], pos.origin);
 pos.x = interp1(tp, xy(:, 1), t, 'linear', NaN);
 pos.y = interp1(tp, xy(:, 2), t, 'linear', NaN);
-for g = find(diff(tp) > 1)'
+for g = find(diff(tp) > maxGap())'
     gap = t > tp(g) & t < tp(g + 1);
     pos.x(gap) = NaN;
     pos.y(gap) = NaN;

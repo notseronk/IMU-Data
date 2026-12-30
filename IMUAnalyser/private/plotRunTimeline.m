@@ -25,12 +25,12 @@ if hasInv && ~strcmp(src, 'gnss')
 end
 yTop = max(top * 3.6 * 1.2, 10);
 % stretches with no data (logger off) in grey, and the speed line broken there
-gap = find(diff(res.t) > 5);
+gap = find(diff(res.t) > maxGap());
 for q = gap(:)'
     patch(ax, x([q q + 1 q + 1 q]), [0 0 yTop yTop], [0.5 0.5 0.5], 'FaceAlpha', 0.18, 'EdgeColor', 'none');
 end
 ii = 1:10:numel(x);                                   % 10 Hz
-br = find(diff(res.t(ii)) > 5);                       % insert NaN breaks at the gaps
+br = find(diff(res.t(ii)) > maxGap() + 10 / res.fs);                       % insert NaN breaks at the gaps
 [~, o] = sort([(1:numel(ii))'; br + 0.5]);
 xs = [reshape(x(ii), [], 1); NaN(numel(br), 1)];
 lines = {};

@@ -14,6 +14,7 @@ v = v(:);
 C = zeros(0, 3);
 yawS = movmean(yaw, max(1, round(1 / median(diff(t)))));       % over 1 s
 turning = sign(yawS) .* (abs(yawS) > P.skidYaw & v > P.vMin);
+turning(isnan(turning)) = 0;                                   % gyro missing
 from = [1; find(diff(turning) ~= 0) + 1];
 to = [from(2:end) - 1; numel(t)];
 S = zeros(0, 3);                                               % stretches of circling
@@ -28,7 +29,7 @@ for k = find(turning(from) ~= 0)'
     while b < numel(t) && d * yawS(b + 1) > 0 && v(b + 1) > P.vMin && t(b + 1) - t(to(k)) < 1
         b = b + 1;
     end
-    if b - a < 2 || any(diff(t(a:b)) > 1), continue; end       % logger off in between
+    if b - a < 2 || any(diff(t(a:b)) > maxGap()), continue; end       % logger off in between
     if d * trapz(t(a:b), yaw(a:b)) >= 360 * P.skidTurns
         S(end + 1, :) = [a, b, d]; %#ok<AGROW>
     end

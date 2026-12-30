@@ -76,6 +76,7 @@ restore = onCleanup(@() putBack(here, oldDir, oldEnv, oldPrefs, before));
 fid = fopen(fullfile(outDir, 'steps.txt'), 'w');
 closeLog = onCleanup(@() fclose(fid));
 
+answerVehicle(0.222399490367708);       % wheel radius (m): what versions before it was typed worked out (putBack deletes the timer)
 cd(appDir);
 clear functions                         %#ok<CLFUNC> another copy of the app run earlier in this session must not linger
 IMUAnalyser(logFile);
@@ -134,6 +135,10 @@ if isfile(fullfile(appDir, 'private', 'peakPoints.m'))      % (not in versions b
     step('max / min on a plot tab', @peaks);
     step('hide the left panel', @leftPanel);
 end
+if isfolder(fullfile(appDir, 'private', 'icons'))           % (not in versions before the top bar)
+    step('top bar and tab buttons', @topBar);
+    step('processing tab', @processing);
+end
 step('export', @export);          % last: its message stays open and blocks clicks
 copyfile(fullfile(work, 'log', 'bicester.splits.json'), fullfile(outDir, 'saved.splits.json'));
 A = getA();  res = A.res;
@@ -170,7 +175,8 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
     function splitByClick()
         pick(1);  press('Split');
         splitHow.Value = 'click';  splitHow.ValueChangedFcn(splitHow, []);
-        tc.press(axTl, at(axTl, 0.5, 0.5));  press('Apply');
+        tc.press(axTl, at(axTl, 0.5, 0.5));
+        press('Apply');
     end
     function addRun()
         pick([]);  press('Add run');  press('Apply');
@@ -195,6 +201,11 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         if ~isempty(oneLap)                                  % (not in versions before it existed)
             oneLap.Value = false;  oneLap.ValueChangedFcn(oneLap, []);
             oneLap.Value = true;   oneLap.ValueChangedFcn(oneLap, []);
+            % with Split open it must go on working, or be greyed out
+            press('Split');
+            others = findall(fig, 'Type', 'uicheckbox', 'Text', 'Other laps');
+            assert(~isempty(others) || ~oneLap.Enable, 'One lap at a time looks usable while splitting, but does nothing');
+            fig.WindowKeyPressFcn(fig, struct('Key', 'escape', 'Modifier', {{}}));
         end
     end
     function pointAtLapBars()
@@ -233,6 +244,26 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         dd = findall(tb, 'Type', 'uidropdown');
         lap = dd(arrayfun(@(q) any(strcmp(q.Items, 'Whole run')), dd));
         lap.Value = 0;  lap.ValueChangedFcn(lap, []);
+        next = findall(tb, 'Type', 'uibutton', 'Text', char(9654));
+        if ~isempty(next)                      % (not in versions before the lap arrows)
+            back = findall(tb, 'Type', 'uibutton', 'Text', char(9664));
+            run = dd(arrayfun(@(q) any(strcmp(q.Items, 'Follow the session tree')), dd));
+            first = run.Value;
+            for q = [run.ItemsData{:}]         % a run with several laps
+                if q < 1, continue; end
+                run.Value = q;  run.ValueChangedFcn(run, []);
+                if nnz([lap.ItemsData{:}] > 0) > 2, break; end
+            end
+            lap.Value = 0;  lap.ValueChangedFcn(lap, []);
+            next.ButtonPushedFcn(next, []);  next.ButtonPushedFcn(next, []);  drawnow;
+            laps = sort([lap.ItemsData{:}]);
+            laps = laps(laps > 0);
+            assert(lap.Value == laps(2), 'The next lap arrow did not go to the second lap');
+            back.ButtonPushedFcn(back, []);  drawnow;
+            assert(lap.Value == laps(1) && ~back.Enable, 'The previous lap arrow did not stop at the first lap');
+            run.Value = first;  run.ValueChangedFcn(run, []);
+            lap.Value = 0;  lap.ValueChangedFcn(lap, []);
+        end
         box = findall(tb, 'Type', 'uicheckbox', 'Text', 'Probe');
         box.Value = true;  box.ValueChangedFcn(box, []);  drawnow;
         ed = findall(tb, 'Type', 'uieditfield');
@@ -311,6 +342,66 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         pick(2);
     end
 
+    function processing()
+        % Each step's graph; a new smoothing window is only used by Analyse, which stays on the tab
+        box = findall(fig, 'Type', 'uispinner', 'Tag', 'smoothS');
+        if isempty(box), return; end           % (not in versions before the Processing tab)
+        tb = ancestor(box, 'uitab');
+        tg = tb.Parent;
+        tg.SelectedTab = tb;  tg.SelectionChangedFcn(tg, []);  drawnow;
+        b = findall(tb, 'Type', 'uibutton');
+        b = b(~cellfun(@isempty, regexp({b.Text}, '^[1-7]  ')));
+        assert(numel(b) == 7, 'Not 7 steps');
+        for q = 1:7
+            b(q).ButtonPushedFcn(b(q), []);  drawnow;
+        end
+        was = getA();
+        for val = [0.5 was.P.smoothS]
+            box.Value = val;  box.ValueChangedFcn(box, []);  drawnow;
+            press('Analyse');  drawnow;
+            assert(tg.SelectedTab == tb && getA().P.smoothS == val, 'Analyse did not use the new smoothing window');
+        end
+        assert(isequaln(getA().res.latG, was.res.latG), 'Going back to the old smoothing gave other results');
+        tg.SelectedTab = tg.Children(1);  tg.SelectionChangedFcn(tg, []);
+        pick(2);
+    end
+
+    function topBar()
+        % Settings, Vehicle and Pop out plot; the coloured line follows the tab; the tab's own x closes it
+        press('Settings...');  drawnow;
+        w = findall(groot, 'Type', 'figure', 'Name', 'IMU Analyser - Settings');
+        assert(any(arrayfun(@(q) strcmp(q.Visible, 'on'), w)), 'Settings did not open');
+        set(w, 'Visible', 'off');
+        v = findall(fig, 'Type', 'uibutton', 'Text', 'Vehicle...');
+        if ~isempty(v)                         % (not in versions before the Vehicle window)
+            was = getA().P;
+            press('Vehicle...');  drawnow;     % answered by answerVehicle: the same values again
+            assert(isequaln(getA().P, was), 'The Vehicle window changed values that were not');
+        end
+        press('Speed vs time');  drawnow;
+        tg = findall(fig, 'Type', 'uitabgroup');
+        [~, k] = max(arrayfun(@(g) numel(g.Children), tg));
+        tg = tg(k);
+        tb = tg.SelectedTab;
+        n = numel(tg.Children);
+        had = findall(groot, 'Type', 'figure');
+        press('Pop out plot');  drawnow;
+        new = findall(groot, 'Type', 'figure');
+        new = new(~arrayfun(@(q) any(arrayfun(@(p) isequal(p, q), had)), new));
+        assert(isscalar(new) && ~isempty(findall(new, 'Type', 'line')), 'Pop out plot gave no plot');
+        delete(new);
+        x = findall(fig, 'Type', 'uibutton', 'Tooltip', 'Close this tab');
+        [~, last] = max(arrayfun(@(q) q.Layout.Column(1), x));
+        blue = @() arrayfun(@(q) isequal(q.Layout.Row, 1) && isequal(q.BackgroundColor, [0.13 0.55 0.9]), ...
+            findall(x(last).Parent, 'Type', 'uilabel'));
+        lines = findall(x(last).Parent, 'Type', 'uilabel');
+        assert(nnz(blue()) == 1 && isequal(lines(blue()).Layout.Column(end), x(last).Layout.Column), 'The blue line is not on the open tab');
+        x(last).ButtonPushedFcn(x(last), []);  drawnow;
+        assert(numel(tg.Children) == n - 1 && ~any(tg.Children == tb), 'The x did not close the tab');
+        tg.SelectedTab = tg.Children(1);  tg.SelectionChangedFcn(tg, []);
+        pick(2);
+    end
+
     function leftPanel()
         % drag the grey bar shut and open, then the same by double-click
         main = fig.Children(arrayfun(@(q) isa(q, 'matlab.ui.container.GridLayout'), fig.Children));
@@ -319,6 +410,8 @@ fprintf('\n%d of %d steps OK. Results in\n  %s\n', nSteps - nErr, nSteps, outDir
         mid = @() bar.Position(1:2) + bar.Position(3:4) / 2;
         tc.drag(fig, mid(), [100 mid() * [0; 1]]);  drawnow;
         assert(main.ColumnWidth{1} == 0, 'Dragging the bar left did not hide the panel');
+        b = findall(fig, 'Type', 'uibutton', 'Text', 'Save');
+        assert(b(1).Parent.Visible && b(1).Position(3) > 20 && isequal(b(1).Parent.Layout.Column, [1 3]), 'Save went with the left panel');
         exportapp(fig, fullfile(outDir, 'left_hidden.png'));
         tc.drag(fig, mid(), mid() + [100 0]);  drawnow;
         assert(main.ColumnWidth{1} == w, 'Dragging the bar right did not give the old width back');

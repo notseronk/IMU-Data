@@ -3,7 +3,7 @@ function T = probeTable(res, C, cfg, ref)
 % C: the curves (plotCurves). cfg: the tab (plotTabCfg). ref: which curve the
 % gaps are to. Each probe is read where the curve first reaches it,
 % interpolated between the samples either side; NaN if it never does (or was
-% past it already at the start).
+% past it already at the start) or if data is missing there.
 % Columns: the probe, Run, Time and Distance (the x axis is left out), the
 % gap to the reference, and the tab's channels.
 kind = probeAxis(cfg.x);
@@ -18,6 +18,7 @@ for c = 1:nC
         if isnan(w), continue; end
         i = min(floor(w), numel(X) - 1);
         two = [i; i + 1];
+        if w > i && diff(C(c).t(two)) > maxGap(), continue; end      % logger off in between
         row = (p - 1) * nC + c;
         M(row, 1) = between(C(c).t(two), w - i);
         M(row, 2) = between(C(c).d(two), w - i);
@@ -68,7 +69,9 @@ switch x
     case 'dRun'
         X = c.d;
     otherwise
-        X = cummax(channelValues(res, x, c.jj, c.run));
+        raw = channelValues(res, x, c.jj, c.run);
+        X = cummax(raw);
+        X(isnan(raw)) = NaN;
 end
 end
 
